@@ -1,11 +1,12 @@
 name: Build
 
-# Branch pushes: build for the simulator and (on claude/** branches) commit a home screenshot.
-# main / manual runs: also archive and upload to TestFlight, but only if the Secrets exist.
+# Push to claude/**: simulator build + home screenshot commit (docs-only pushes are ignored).
+# Manual run (Actions > Build > Run workflow, branch main): archive and upload to TestFlight,
+# skipped if the Secrets are missing. Pushes to main do not build.
 on:
   push:
-    branches: [main, "claude/**"]
-    paths-ignore: ["**.md", "screenshots/**", "SPEC_VERSION"]
+    branches: ["claude/**"]
+    paths-ignore: ["**.md", "screenshots/**", "SPEC_VERSION", ".gitignore"]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +34,7 @@ jobs:
           xcodegen generate
 
       - name: Build for simulator
+        if: github.event_name == 'push'
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available -j | python3 -c "
@@ -46,6 +48,7 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -n 40
 
       - name: Screenshot home
+        if: github.event_name == 'push'
         run: |
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
@@ -57,7 +60,7 @@ jobs:
           xcrun simctl io "$UDID" screenshot screenshots/01-home.png
 
       - name: Commit screenshot
-        if: startsWith(github.ref, 'refs/heads/claude/')
+        if: github.event_name == 'push'
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
@@ -65,7 +68,7 @@ jobs:
           git diff --cached --quiet || { git commit -m "CI: home screenshot [skip ci]" && git push; }
 
       - name: Archive and upload to TestFlight
-        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch'
         run: |
           if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
             echo "TestFlight secrets not set; skipping upload."
