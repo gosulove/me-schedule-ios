@@ -170,60 +170,140 @@ final class ServiceTests: XCTestCase {
         let stored = try XCTUnwrap(try allEvents().first)
         XCTAssertTrue(stored.hasDate)
         XCTAssertTrue(stored.hasTime)
+        XCTAssertNil(stored.doneAt)
         XCTAssertEqual(stored.start, start)
         XCTAssertEqual(stored.reminder, .oneHour)
         XCTAssertTrue(e.isTimed)
     }
 
-    func testUpgradeKeepsAnytimeRulesConsistent() throws {
+    func testUpgradeTurnsDateOnlyEventsIntoNoDate() throws {
         let day = Date(timeIntervalSince1970: 1_800_000_000)
-        let odd = legacy("Odd", start: day, end: day, allDay: false, tags: [], reminder: .oneHour)
-        odd.hasDate = false          // no date but still flagged as having a time
         let dateOnly = legacy("Gift", start: day, end: day, allDay: false, tags: [], reminder: .thirtyMinutes)
-        dateOnly.hasTime = false     // date only: must not keep a reminder
+        dateOnly.hasTime = false     // 2.1.2 "date only"
+        let odd = legacy("Odd", start: day, end: day, allDay: false, tags: [], reminder: .oneHour)
+        odd.hasDate = false          // no date but flagged as having a time
+        let noDate = legacy("Passport", start: Event.noDateStart, end: Event.noDateStart, allDay: false, tags: [], reminder: .none)
+        noDate.hasDate = false
+        noDate.hasTime = false
+        let timed = legacy("Lunch", start: day, end: day, allDay: false, tags: [], reminder: .oneHour)
         try context.save()
         Migration.run(context)
-        XCTAssertFalse(odd.hasTime)
-        XCTAssertEqual(odd.reminder, .none)
-        XCTAssertEqual(dateOnly.reminder, .none)
-        XCTAssertTrue(dateOnly.hasDate)
-        XCTAssertFalse(Migration.upgradeFrom20(odd))   // idempotent
+        for e in [dateOnly, odd, noDate] {
+            XCTAssertFalse(e.hasDate)
+            XCTAssertFalse(e.hasTime)
+            XCTAssertEqual(e.start, Event.noDateStart)
+            XCTAssertEqual(e.reminder, .none)
+            XCTAssertNil(e.doneAt)
+        }
+        XCTAssertTrue(timed.hasDate)
+        XCTAssertEqual(timed.start, day)
+        XCTAssertEqual(timed.reminder, .oneHour)
+        XCTAssertNil(timed.doneAt)
+        XCTAssertEqual(try allEvents().count, 4)      // nothing lost
+        XCTAssertFalse(Migration.upgradeFrom20(dateOnly))   // idempotent
     }
 
-    func testSavingAnytimeEvents() throws {
+    func testSavingNoDateEvents() throws {
         var d = draft("Renew Passport")
         d.reminder = .thirtyMinutes
         d.repeatCount = 3
         d.hasDate = false
         let noDate = EventService.create(d, in: context)
         XCTAssertFalse(noDate.hasDate)
-        XCTAssertFalse(noDate.hasTime)
         XCTAssertEqual(noDate.start, Event.noDateStart)
         XCTAssertEqual(noDate.reminder, .none)
         XCTAssertEqual(noDate.repeatCount, 1)
 
-        // Date without time: the start is the start of that day.
-        var g = draft("Gift")
-        g.reminder = .oneHour
-        g.hasTime = false
-        let dateOnly = EventService.create(g, in: context)
-        XCTAssertTrue(dateOnly.hasDate)
-        XCTAssertFalse(dateOnly.hasTime)
-        XCTAssertEqual(dateOnly.start, DateLogic.startOfDay(g.start))
-        XCTAssertEqual(dateOnly.reminder, .none)
-
-        // Adding date and time later makes it a timed event; the chosen reminder is then kept.
-        var t = EventDraft(dateOnly)
+        // Giving it a date later makes it a timed event; the chosen reminder is kept.
+        var t = EventDraft(noDate)
+        XCTAssertFalse(t.hasDate)
         XCTAssertEqual(t.reminder, .oneHour)      // defaults offered again
-        t.hasTime = true
-        t.start = g.start
+        t.hasDate = true
+        t.start = Date(timeIntervalSince1970: 1_800_000_000)
         t.reminder = .tenMinutes
         t.repeatCount = 2
-        EventService.update(dateOnly, with: t, in: context)
-        XCTAssertTrue(dateOnly.isTimed)
-        XCTAssertEqual(dateOnly.reminder, .tenMinutes)
-        XCTAssertEqual(dateOnly.repeatCount, 2)
-        XCTAssertEqual(try allEvents().count, 2)
+        EventService.update(noDate, with: t, in: context)
+        XCTAssertTrue(noDate.isTimed)
+        XCTAssertEqual(noDate.reminder, .tenMinutes)
+        XCTAssertEqual(noDate.repeatCount, 2)
+    }
+
+    // MARK: Done and Undo (2.2)
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testDoneMovesToPastAndKeepsFutureStart() throws {
+        let future = now.addingTimeInterval(86_400)
+        var d = draft("Lunch")
+        d.start = future
+        let e = EventService.create(d, in: context)
+        XCTAssertTrue(DateLogic.isUpcoming(e, now: now))
+        DoneService.markDone(e, now: now, in: context)
+        XCTAssertEqual(e.doneAt, now)
+        XCTAssertFalse(DateLogic.isUpcoming(e, now: now))
+        XCTAssertTrue(DateLogic.isPast(e, now: now))
+        XCTAssertEqual(e.start, future)
+        // Reminders are cancelled.
+        XCTAssertTrue(Reminders.plan([ReminderInput(e)], now: now).isEmpty)
+    }
+
+    func testUndoBeforeStartBringsEventAndRemindersBack() throws {
+        var d = draft("Lunch")
+        d.start = now.addingTimeInterval(86_400)
+        d.reminder = .thirtyMinutes
+        let e = EventService.create(d, in: context)
+        DoneService.markDone(e, now: now, in: context)
+        DoneService.undo(e, now: now.addingTimeInterval(60), in: context)
+        XCTAssertNil(e.doneAt)
+        XCTAssertTrue(e.hasDate)
+        XCTAssertEqual(e.start, d.start)
+        XCTAssertTrue(DateLogic.isUpcoming(e, now: now))
+        XCTAssertEqual(Reminders.plan([ReminderInput(e)], now: now).count, 1)
+    }
+
+    func testUndoAfterStartBecomesNoDate() throws {
+        var d = draft("Old")
+        d.start = now.addingTimeInterval(-7200)       // already elapsed
+        let elapsed = EventService.create(d, in: context)
+        DoneService.undo(elapsed, now: now, in: context)   // elapsed, never done
+        XCTAssertFalse(elapsed.hasDate)
+        XCTAssertEqual(elapsed.start, Event.noDateStart)
+        XCTAssertEqual(elapsed.reminder, .none)
+        XCTAssertTrue(DateLogic.partition([elapsed], now: now).anytime.count == 1)
+
+        var f = draft("Done late")
+        f.start = now.addingTimeInterval(3600)
+        let done = EventService.create(f, in: context)
+        DoneService.markDone(done, now: now, in: context)
+        // Time passes beyond the start, then Undo: No date, not done.
+        DoneService.undo(done, now: now.addingTimeInterval(7200), in: context)
+        XCTAssertNil(done.doneAt)
+        XCTAssertFalse(done.hasDate)
+        XCTAssertEqual(DateLogic.partition([done], now: now.addingTimeInterval(7200)).anytime.count, 1)
+        XCTAssertEqual(try allEvents().count, 2)       // nothing deleted
+    }
+
+    func testDoneAndUndoOfNoDateEvent() throws {
+        var d = draft("Passport")
+        d.hasDate = false
+        let e = EventService.create(d, in: context)
+        XCTAssertEqual(DateLogic.partition([e], now: now).anytime.count, 1)
+        DoneService.markDone(e, now: now, in: context)
+        XCTAssertEqual(DateLogic.partition([e], now: now).past.count, 1)
+        DoneService.undo(e, now: now, in: context)
+        XCTAssertNil(e.doneAt)
+        XCTAssertFalse(e.hasDate)
+        XCTAssertEqual(DateLogic.partition([e], now: now).anytime.count, 1)
+    }
+
+    func testEditingKeepsDoneState() throws {
+        var d = draft("Lunch")
+        d.start = now.addingTimeInterval(86_400)
+        let e = EventService.create(d, in: context)
+        DoneService.markDone(e, now: now, in: context)
+        d.title = "Lunch 2"
+        EventService.update(e, with: d, in: context)
+        XCTAssertEqual(e.doneAt, now)
     }
 
     func testTagNamesMustBeUnique() throws {

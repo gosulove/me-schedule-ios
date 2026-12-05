@@ -4,6 +4,8 @@ import SwiftData
 /// Home: next event (or same-time cards), Anytime events, then all upcoming events.
 struct HomeView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.modelContext) private var context
+    @State private var confirm: DoneTarget?
     @Query(sort: \Event.start) private var events: [Event]
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
 
@@ -29,6 +31,17 @@ struct HomeView: View {
             .background(Tokens.Color.background.ignoresSafeArea())
         }
         .toolbar(.hidden, for: .navigationBar)
+        .doneAlert($confirm) { DoneActions.perform($0, in: context) }
+        .task {
+            #if DEBUG
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count, args[i + 1] == "done-confirm",
+               let lunch = events.first(where: { $0.title == "Lunch with Client" }) {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                confirm = DoneTarget(event: lunch, kind: .done)
+            }
+            #endif
+        }
     }
 
     private func header(now: Date) -> some View {
@@ -66,11 +79,13 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 0) {
                 if next.group.count == 1, let hero = next.group.first {
-                    HeroCard(event: hero, tags: hero.resolvedTags(in: tags), now: now)
+                    HeroCard(event: hero, tags: hero.resolvedTags(in: tags), now: now,
+                             onDone: { confirm = DoneTarget(event: hero, kind: .done) })
                         .padding(.horizontal, Tokens.Spacing.pageMargin)
                         .onTapGesture { app.openEdit(hero) }
                 } else if next.group.count > 1 {
-                    SameTimeSection(events: next.group, tags: tags, now: now, onOpen: { app.openEdit($0) })
+                    SameTimeSection(events: next.group, tags: tags, now: now, onOpen: { app.openEdit($0) },
+                                    onDone: { confirm = DoneTarget(event: $0, kind: .done) })
                 }
                 if !parts.anytime.isEmpty {
                     HStack(alignment: .firstTextBaseline) {
@@ -83,19 +98,9 @@ struct HomeView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 14)
                     .padding(.bottom, 8)
-                    VStack(spacing: 12) {
-                        ForEach(parts.anytime, id: \.uid) { event in
-                            EventListCard(
-                                title: event.title,
-                                topLine: Fmt.anytimeLine(event),
-                                bottomLine: event.notes.replacingOccurrences(of: "\n", with: " "),
-                                tags: event.resolvedTags(in: tags),
-                                dashed: true,
-                                onOpen: { app.openEdit(event) }
-                            )
-                        }
-                    }
-                    .padding(.horizontal, Tokens.Spacing.pageMargin)
+                    AnytimeGrid(events: parts.anytime, tags: tags, onOpen: { app.openEdit($0) },
+                                onDone: { confirm = DoneTarget(event: $0, kind: .done) })
+                        .padding(.horizontal, Tokens.Spacing.pageMargin)
                 }
                 HStack(alignment: .firstTextBaseline) {
                     Text("All Upcoming").font(.system(size: 20, weight: .bold))
@@ -126,7 +131,8 @@ struct HomeView: View {
                                 bottomLine: DateLogic.relativeText(event, now: now),
                                 tags: event.resolvedTags(in: tags),
                                 note: event.notes,
-                                onOpen: { app.openEdit(event) }
+                                onOpen: { app.openEdit(event) },
+                                onAction: { confirm = DoneTarget(event: event, kind: .done) }
                             )
                         }
                     }

@@ -55,8 +55,10 @@ final class Event {
     var start: Date
     /// 2.1.2: false = "No date" (an Anytime event). New column; existing rows are timed events.
     var hasDate: Bool = true
-    /// 2.1.2: false = "No time" (date only, or no date). New column; existing rows have a time.
+    /// Always equals `hasDate` since 2.2 (there is no "No time" any more). Kept so the 2.1.x store opens unchanged.
     var hasTime: Bool = true
+    /// 2.2: when Done was pressed; nil = not done. New optional column; existing rows are not done.
+    var doneAt: Date?
     /// 2.1.2: creation time, used for the order of same-time and Anytime cards. Old rows keep the epoch.
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     /// Legacy (2.0): the end time is no longer used. Kept only so existing stores open unchanged.
@@ -85,7 +87,7 @@ final class Event {
     /// Stored `start` of an event without a date.
     static let noDateStart = Date(timeIntervalSince1970: 0)
 
-    init(title: String, start: Date, hasDate: Bool = true, hasTime: Bool = true,
+    init(title: String, start: Date, hasDate: Bool = true,
          reminder: ReminderOption = .oneHour, repeatCount: Int = 1,
          tagId: UUID? = nil, location: String = "", notes: String = "", createdAt: Date = Date()) {
         self.uid = UUID()
@@ -93,7 +95,7 @@ final class Event {
         let storedStart = hasDate ? start : Event.noDateStart
         self.start = storedStart
         self.hasDate = hasDate
-        self.hasTime = hasDate && hasTime
+        self.hasTime = hasDate
         self.createdAt = createdAt
         self.end = storedStart
         self.allDay = false

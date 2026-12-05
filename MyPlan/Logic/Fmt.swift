@@ -22,9 +22,9 @@ enum Fmt {
         "\(shortDate.string(from: e.start)) · \(time.string(from: e.start))"
     }
 
-    /// Anytime card first line: `No date yet` or `Fri 11 Dec · No time`.
-    static func anytimeLine<E: Schedulable>(_ e: E) -> String {
-        e.hasDate ? "\(shortDate.string(from: e.start)) · No time" : "No date yet"
+    /// Past card first line: `Fri 4 Dec · 15:30`, or `No date`.
+    static func pastLine<E: Schedulable>(_ e: E) -> String {
+        e.hasDate ? listLine(e) : "No date"
     }
 
     private static let dayMonth = make("d MMM")

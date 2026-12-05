@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// Brings data saved by 2.0 (and earlier) to the 2.1 rules. Safe to run on every launch:
+/// Brings data saved by earlier versions to the current rules. Safe to run on every launch:
 /// events that already follow the rules are left alone, and nothing is ever deleted.
 enum Migration {
     /// Hour used for events that were all-day in 2.0.
@@ -28,15 +28,21 @@ enum Migration {
             e.end = e.start
             changed = true
         }
-        // 2.1.2: no date means no time; Anytime events (no date or no time) never remind.
-        if !e.hasDate && e.hasTime {
-            e.hasTime = false
-            changed = true
-        }
-        if !(e.hasDate && e.hasTime) && (e.reminder != .none || e.repeatCount != 1) {
-            e.reminder = .none
-            e.repeatCount = 1
-            changed = true
+        // 2.2: only "date and time" or "No date". A date without a time (2.1.2) becomes No date
+        // (the old date is not kept). Events without a date never remind.
+        if !(e.hasDate && e.hasTime) {
+            if e.hasDate || e.hasTime || e.start != Event.noDateStart {
+                e.hasDate = false
+                e.hasTime = false
+                e.start = Event.noDateStart
+                e.end = Event.noDateStart
+                changed = true
+            }
+            if e.reminder != .none || e.repeatCount != 1 {
+                e.reminder = .none
+                e.repeatCount = 1
+                changed = true
+            }
         }
         if !(1...Reminders.maxRepeat).contains(e.repeatCount) {
             e.repeatCount = min(max(e.repeatCount, 1), Reminders.maxRepeat)

@@ -5,6 +5,7 @@ struct HeroCard: View {
     let event: Event
     let tags: [Tag]
     let now: Date
+    let onDone: () -> Void
 
     var body: some View {
         let first = tags.first
@@ -31,9 +32,9 @@ struct HeroCard: View {
                     Text(event.location).font(.system(size: 15)).lineLimit(2)
                 }
                 Spacer(minLength: 8)
-                IconImage(name: first?.icon ?? "calendar", size: 34, tint: .white)
+                DoneCircle(kind: .done, size: 46, color: .white, glyph: .white, action: onDone)
             }
-            .frame(minHeight: 34)
+            .frame(minHeight: 46)
             .padding(.top, 10)
             if !event.notes.isEmpty {
                 Rectangle().fill(Color.white.opacity(0.3)).frame(height: 1)
@@ -58,71 +59,133 @@ struct HeroCard: View {
     }
 }
 
-/// List card for All Upcoming and Past: icon in the tag colour, three text lines, first tag pill.
+enum DoneKind { case done, undo }
+
+/// Done circle (and the `↩` circle in Past). Tapping it never opens the event.
+struct DoneCircle: View {
+    let kind: DoneKind
+    var size: CGFloat = 44
+    var color: Color = Color(hex: 0xB4B4BC)
+    var glyph: Color = Color(hex: 0xB4B4BC)
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().strokeBorder(color, lineWidth: 2)
+                Image(systemName: kind == .done ? "checkmark" : "arrow.uturn.left")
+                    .font(.system(size: size * 0.4, weight: .bold))
+                    .foregroundStyle(glyph)
+            }
+            .frame(width: size, height: size)
+            // Tap area of at least 44 x 44.
+            .contentShape(Rectangle().inset(by: min(0, size - 44) / 2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind == .done ? "Mark as done" : "Undo")
+    }
+}
+
+/// List card for All Upcoming and Past: Done (or `↩`) circle, up to four text lines, first tag pill.
 struct EventListCard: View {
     let title: String
     let topLine: String
     let bottomLine: String
+    /// Past cards of finished events: `✓ Done · Today` in green.
+    var bottomIsDone: Bool = false
     let tags: [Tag]
     var note: String = ""
-    /// Anytime cards: dashed border, no shadow, 86 pt; the note is passed as `bottomLine`.
-    var dashed: Bool = false
+    var kind: DoneKind = .done
     let onOpen: () -> Void
+    let onAction: () -> Void
 
     var body: some View {
         let first = tags.first
-        Button(action: onOpen) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Tokens.Aux.chipFill)
-                    IconImage(name: first?.icon ?? "calendar", size: 24,
-                              tint: first.map { Color(hexString: $0.colourHex) } ?? Tokens.LargeIcon.noTagTint)
+        HStack(spacing: 12) {
+            DoneCircle(kind: kind, color: Color(hex: 0xB4B4BC),
+                       glyph: kind == .undo ? Tokens.Color.textPrimary : Color(hex: 0xB4B4BC), action: onAction)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(topLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
+                Text(title).font(.system(size: 17, weight: .heavy)).lineLimit(1)
+                if bottomIsDone {
+                    Text("✓ \(bottomLine)").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x1E8A47)).lineLimit(1)
+                } else {
+                    Text(bottomLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
                 }
-                .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(topLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
-                    Text(title).font(.system(size: 17, weight: .heavy)).lineLimit(1)
-                    if !bottomLine.isEmpty {
-                        Text(bottomLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
-                    }
-                    if !note.isEmpty {
-                        // One line only; line breaks read as spaces.
-                        Text(note.replacingOccurrences(of: "\n", with: " "))
-                            .font(.system(size: 14))
-                            .foregroundStyle(Tokens.Color.textPrimary)
-                            .lineLimit(1)
-                            .padding(.top, 5)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let first {
-                    TagPill(title: first.name, gradient: Tokens.gradient(forColourHex: first.colourHex),
-                            height: 26, fontSize: 13, hPadding: 12)
+                if !note.isEmpty {
+                    // One line only; line breaks read as spaces.
+                    Text(note.replacingOccurrences(of: "\n", with: " "))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Tokens.Color.textPrimary)
+                        .lineLimit(1)
+                        .padding(.top, 5)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(height: note.isEmpty ? 86 : 110)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-            .modifier(CardBackground(dashed: dashed))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let first {
+                TagPill(title: first.name, gradient: Tokens.gradient(forColourHex: first.colourHex),
+                        height: 26, fontSize: 13, hPadding: 12)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(height: note.isEmpty ? 86 : 110)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .cardStyle()
+        .accessibilityElement(children: .contain)
     }
 }
 
-private struct CardBackground: ViewModifier {
-    let dashed: Bool
-    func body(content: Content) -> some View {
-        if dashed {
-            content
-                .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous)
-                        .strokeBorder(Color(hex: 0xB4B4BC), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-                )
-        } else {
-            content.cardStyle()
+/// Anytime: two-column tiles with a tag-coloured top edge (design 01).
+struct AnytimeGrid: View {
+    let events: [Event]
+    let tags: [Tag]
+    let onOpen: (Event) -> Void
+    let onDone: (Event) -> Void
+
+    private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(events, id: \.uid) { tile($0) }
         }
+    }
+
+    private func tile(_ event: Event) -> some View {
+        let tag = event.resolvedTags(in: tags).first
+        let colour = tag.map { Color(hexString: $0.colourHex) } ?? Tokens.LargeIcon.noTagTint
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                IconImage(name: tag?.icon ?? "calendar", size: 23, tint: colour)
+                Spacer(minLength: 4)
+                DoneCircle(kind: .done, size: 34) { onDone(event) }
+            }
+            Text(event.title).font(.system(size: 15, weight: .heavy)).lineLimit(1).padding(.top, 8)
+            if !event.notes.isEmpty {
+                Text(event.notes.replacingOccurrences(of: "\n", with: " "))
+                    .font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1).padding(.top, 3)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 19)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 14)
+        .frame(height: 116)
+        .frame(maxWidth: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Tokens.Color.surface)
+                .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2, x: 0, y: Tokens.Shadow.cardY)
+        }
+        .overlay(alignment: .top) {
+            Rectangle().fill(colour).frame(height: 5)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onOpen(event) }
     }
 }
 
@@ -133,6 +196,7 @@ struct SameTimeSection: View {
     let tags: [Tag]
     let now: Date
     let onOpen: (Event) -> Void
+    let onDone: (Event) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -175,14 +239,17 @@ struct SameTimeSection: View {
         let tag = event.resolvedTags(in: tags).first
         let gradient = tag.map { Tokens.gradient(forColourHex: $0.colourHex) } ?? Tokens.noTagGradient
         let glow = Color(red: 40 / 255, green: 60 / 255, blue: 160 / 255).opacity(0.22)
-        return Button { onOpen(event) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                IconImage(name: tag?.icon ?? "calendar", size: 26, tint: .white)
+        return VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top) {
+                    IconImage(name: tag?.icon ?? "calendar", size: 26, tint: .white)
+                    Spacer(minLength: 4)
+                    DoneCircle(kind: .done, size: 34, color: .white, glyph: .white) { onDone(event) }
+                }
                 Text(event.title)
                     .font(.system(size: 18, weight: .heavy))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .padding(.top, 12)
+                    .padding(.top, 8)
                 if !event.location.isEmpty {
                     Text(event.location).font(.system(size: 13)).lineLimit(1).padding(.top, 4)
                 }
@@ -203,7 +270,6 @@ struct SameTimeSection: View {
                     .shadow(color: glow, radius: 9, x: 0, y: 8)
             }
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+            .onTapGesture { onOpen(event) }
     }
 }

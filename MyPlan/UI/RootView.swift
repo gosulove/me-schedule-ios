@@ -124,7 +124,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-empty|past|new|pick-date|pick-time|same-time|anytime-form|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-empty|past|new|pick-date|pick-time|same-time|anytime-form|done-confirm|undo-confirm|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
@@ -135,7 +135,12 @@ struct RootView: View {
         case "month-empty":
             app.select(DateLogic.addDays(1, to: AppClock.now()))
             path = [.month]
-        case "past": path = [.past]
+        case "past", "undo-confirm":
+            // Design 10: Dentist Visit shows as done (it stays upcoming on Home in design 01).
+            if let dentist = (try? context.fetch(FetchDescriptor<Event>()))?.first(where: { $0.title == "Dentist Visit" }) {
+                DoneService.markDone(dentist, now: AppClock.now(), in: context)
+            }
+            path = [.past]
         case "same-time": SampleData.addSameTimeEvents(to: context)
         case "anytime-form": if let anytime { app.openEdit(anytime) }
         case "settings", "tag": path = [.settings]

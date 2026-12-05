@@ -9,19 +9,11 @@ struct MonthView: View {
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
     @State private var month: Date = DateLogic.startOfMonth(containing: AppClock.now())
 
-    private static func dayOrder(_ a: Event, _ b: Event) -> Bool {
-        if a.hasTime != b.hasTime { return !a.hasTime }
-        if a.start != b.start { return a.start < b.start }
-        return a.createdAt < b.createdAt
-    }
-
     private let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
-        // Date-only events first, then timed ones by start time.
         let dayEvents = events.filter { DateLogic.occurs($0, on: app.selectedDate) }
-            .sorted(by: Self.dayOrder)
         VStack(spacing: 0) {
             HStack {
                 roundButton("chevron-left", label: "Back to My Plan") { dismiss() }
@@ -154,7 +146,7 @@ struct MonthView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(event.hasTime ? Fmt.time.string(from: event.start) : "No time")
+                Text(Fmt.time.string(from: event.start))
                     .font(.system(size: 16, weight: .semibold))
             }
             .padding(.horizontal, 18)

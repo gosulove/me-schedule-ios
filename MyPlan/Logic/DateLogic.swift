@@ -5,6 +5,7 @@ protocol Schedulable {
     var hasDate: Bool { get }
     var hasTime: Bool { get }
     var createdAt: Date { get }
+    var doneAt: Date? { get }
 }
 
 extension Schedulable {
@@ -70,19 +71,28 @@ enum DateLogic {
 
     // MARK: Upcoming / past (home, 2.1.1)
 
-    /// Timed and upcoming: the start time is later than now. At the start time an event moves to Past.
-    /// Anytime events are never upcoming or past.
-    static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool { e.isTimed && e.start > now }
+    /// Home timed list: not done, has a date and time, and the start is later than now.
+    static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool {
+        e.doneAt == nil && e.isTimed && e.start > now
+    }
 
-    /// Timed events split into upcoming (earliest first) and past (latest start first), plus the
-    /// Anytime events (oldest created first). Ties are ordered by creation time.
+    /// Past: pressed Done, or a timed event whose start time has come.
+    static func isPast<E: Schedulable>(_ e: E, now: Date) -> Bool {
+        e.doneAt != nil || (e.isTimed && e.start <= now)
+    }
+
+    /// When an event entered Past: its Done time, else its start time.
+    static func pastSince<E: Schedulable>(_ e: E) -> Date { e.doneAt ?? e.start }
+
+    /// Three homes for an event: upcoming timed events (earliest first), Anytime (not done, No date;
+    /// oldest created first) and Past (newest arrival first). Ties are ordered by creation time.
     static func partition<E: Schedulable>(_ events: [E], now: Date) -> (upcoming: [E], past: [E], anytime: [E]) {
-        let timed = events.filter(\.isTimed)
-        let upcoming = timed.filter { $0.start > now }
+        let upcoming = events.filter { isUpcoming($0, now: now) }
             .sorted { $0.start != $1.start ? $0.start < $1.start : $0.createdAt < $1.createdAt }
-        let past = timed.filter { $0.start <= now }
-            .sorted { $0.start != $1.start ? $0.start > $1.start : $0.createdAt < $1.createdAt }
-        let anytime = events.filter { !$0.isTimed }.sorted { $0.createdAt < $1.createdAt }
+        let past = events.filter { isPast($0, now: now) }
+            .sorted { pastSince($0) != pastSince($1) ? pastSince($0) > pastSince($1) : $0.createdAt < $1.createdAt }
+        let anytime = events.filter { !isUpcoming($0, now: now) && !isPast($0, now: now) }
+            .sorted { $0.createdAt < $1.createdAt }
         return (upcoming, past, anytime)
     }
 
@@ -116,9 +126,15 @@ enum DateLogic {
         return "\(word) · \(Fmt.time.string(from: e.start))"
     }
 
-    /// Past list third line, by the start date: `Today`, `Yesterday`, `3 days ago`.
-    static func pastText<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
-        let days = dayDifference(from: e.start, to: now, calendar: cal)
+    /// `Today`, `Yesterday`, `3 days ago` for a date seen from `now`.
+    static func agoText(_ date: Date, now: Date, calendar cal: Calendar = calendar) -> String {
+        let days = dayDifference(from: date, to: now, calendar: cal)
         return days <= 0 ? "Today" : days == 1 ? "Yesterday" : "\(days) days ago"
+    }
+
+    /// Past list third line: the Done day for finished events (shown as `✓ Done · Today`),
+    /// otherwise the start day.
+    static func pastText<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
+        agoText(e.doneAt ?? e.start, now: now, calendar: cal)
     }
 }
