@@ -123,14 +123,12 @@ struct HomeView: View {
                         .padding(.horizontal, Tokens.Spacing.pageMargin)
                         .padding(.top, 8)
                 } else {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 10) {
                         ForEach(next.rest, id: \.uid) { event in
                             EventListCard(
-                                title: event.title,
-                                topLine: Fmt.listLine(event),
-                                bottomLine: DateLogic.relativeText(event, now: now),
-                                tags: event.resolvedTags(in: tags),
-                                note: event.notes,
+                                event: event,
+                                tags: tags,
+                                detail: Fmt.blockLine(event, trailing: DateLogic.relativeText(event, now: now), now: now),
                                 onOpen: { app.openEdit(event) },
                                 onAction: { confirm = DoneTarget(event: event, kind: .done) }
                             )

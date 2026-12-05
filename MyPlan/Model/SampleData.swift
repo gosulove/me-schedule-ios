@@ -52,6 +52,22 @@ enum SampleData {
         try? context.save()
     }
 
+    /// `-ShowScreen month-busy`: seven events on the selected day, so the month list has to scroll.
+    static func addBusyDay(to context: ModelContext) {
+        let tags = (try? context.fetch(FetchDescriptor<Tag>())) ?? []
+        func tag(_ name: String) -> UUID? { tags.first { $0.name == name }?.uid }
+        let rows: [(String, String, String, String)] = [
+            ("Gym Session", "2026-12-04T07:00", "Work", "Fitness Club"),
+            ("Call with Bank", "2026-12-04T10:30", "Important", "Phone"),
+            ("Groceries", "2026-12-04T17:45", "Family", "Market Place"),
+        ]
+        for (i, r) in rows.enumerated() {
+            context.insert(Event(title: r.0, start: date(r.1), reminder: .none, tagId: tag(r.2), location: r.3,
+                                 createdAt: Date(timeIntervalSince1970: 3_000_000 + Double(i))))
+        }
+        try? context.save()
+    }
+
     static func load(into context: ModelContext) {
         var tags: [Tag] = []
         for (i, d) in Tokens.tagDefaults.enumerated() {

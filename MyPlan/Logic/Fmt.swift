@@ -17,14 +17,17 @@ enum Fmt {
     static let listDate = make("EEE, d MMMM")
     static let shortDate = make("EEE d MMM")
 
-    /// List card first line: `Fri 4 Dec · 12:00`.
-    static func listLine<E: Schedulable>(_ e: E) -> String {
-        "\(shortDate.string(from: e.start)) · \(time.string(from: e.start))"
-    }
+    static let monthShort = make("MMM")
 
-    /// Past card first line: `Fri 4 Dec · 15:30`, or `No date`.
-    static func pastLine<E: Schedulable>(_ e: E) -> String {
-        e.hasDate ? listLine(e) : "No date"
+    /// Date-block card second line: `Mon 08:00 · Tomorrow`. The year follows the time
+    /// when the start is not in the current year (`Mon 08:00 2027 · in 30 days`).
+    static func blockLine<E: Schedulable>(_ e: E, trailing: String, now: Date = AppClock.now(),
+                                          calendar cal: Calendar = DateLogic.calendar) -> String {
+        var line = "\(weekday.string(from: e.start)) \(time.string(from: e.start))"
+        if cal.component(.year, from: e.start) != cal.component(.year, from: now) {
+            line += " \(cal.component(.year, from: e.start))"
+        }
+        return "\(line) · \(trailing)"
     }
 
     private static let dayMonth = make("d MMM")

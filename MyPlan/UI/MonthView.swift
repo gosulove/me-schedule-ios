@@ -46,20 +46,35 @@ struct MonthView: View {
                 .padding(.horizontal, 22)
                 .padding(.top, 20)
 
-            ScrollView {
-                VStack(spacing: 10) {
-                    if dayEvents.isEmpty {
-                        NoEventsCard(onAdd: { app.openNew(on: app.selectedDate) })
+            // Only this list scrolls. The ScrollView clips its content (no scrollClipDisabled), so rows
+            // never draw over the calendar above; a new day makes a new ScrollView, starting at the top.
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 10) {
+                        if dayEvents.isEmpty {
+                            NoEventsCard(onAdd: { app.openNew(on: app.selectedDate) })
+                        }
+                        ForEach(dayEvents, id: \.uid) { event in
+                            eventRow(event)
+                        }
                     }
-                    ForEach(dayEvents, id: \.uid) { event in
-                        eventRow(event)
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 24)
+                .id(DateLogic.calendar.startOfDay(for: app.selectedDate))
+                .task {
+                    #if DEBUG
+                    // Screenshot `month-busy`: scroll to the last row to check the calendar stays visible.
+                    let args = CommandLine.arguments
+                    if let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count, args[i + 1] == "month-busy",
+                       let last = dayEvents.last {
+                        try? await Task.sleep(nanoseconds: 800_000_000)
+                        proxy.scrollTo(last.uid, anchor: .bottom)
+                    }
+                    #endif
+                }
             }
-            .scrollClipDisabled()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Tokens.Color.background.ignoresSafeArea())

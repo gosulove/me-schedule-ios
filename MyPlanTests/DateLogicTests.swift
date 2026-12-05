@@ -124,7 +124,8 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(past(Slot(start: d(2026, 12, 1, 10))), "3 days ago")
         // Finished events count from the Done day.
         XCTAssertEqual(past(Slot(start: d(2026, 12, 9, 10), doneAt: d(2026, 12, 3, 8))), "Yesterday")
-        XCTAssertEqual(Fmt.pastLine(Slot(start: Date(timeIntervalSince1970: 0), hasDate: false, hasTime: false)), "No date")
+        XCTAssertEqual(Fmt.blockLine(Slot(start: d(2026, 12, 7, 8)), trailing: "Tomorrow", now: now, calendar: cal), "Mon 08:00 · Tomorrow")
+        XCTAssertEqual(Fmt.blockLine(Slot(start: d(2027, 1, 4, 8)), trailing: "in 31 days", now: now, calendar: cal), "Mon 08:00 2027 · in 31 days")
         XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 4, 9)), now: now, calendar: cal), "Today · 09:00")
         XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 5, 9)), now: now, calendar: cal), "Tomorrow · 09:00")
         XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 8, 9)), now: now, calendar: cal), "Tuesday, 8 December · 09:00")

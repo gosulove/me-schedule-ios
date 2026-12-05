@@ -37,17 +37,15 @@ struct PastView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.top, 40)
                     } else {
-                        VStack(spacing: 12) {
+                        VStack(spacing: 10) {
                             ForEach(past, id: \.uid) { event in
+                                let ago = DateLogic.pastText(event, now: now)
                                 EventListCard(
-                                    title: event.title,
-                                    topLine: Fmt.pastLine(event),
-                                    bottomLine: event.doneAt != nil
-                                        ? "Done · \(DateLogic.pastText(event, now: now))"
-                                        : DateLogic.pastText(event, now: now),
-                                    bottomIsDone: event.doneAt != nil,
-                                    tags: event.resolvedTags(in: tags),
-                                    note: event.notes,
+                                    event: event,
+                                    tags: tags,
+                                    detail: event.doneAt != nil ? "Done · \(ago)"
+                                        : Fmt.blockLine(event, trailing: ago, now: now),
+                                    detailIsDone: event.doneAt != nil,
                                     kind: .undo,
                                     onOpen: { app.openEdit(event) },
                                     onAction: { confirm = DoneTarget(event: event, kind: .undo) }

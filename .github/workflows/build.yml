@@ -80,14 +80,8 @@ jobs:
           }
           shot 01-home ""
           shot 03-month month
-          shot 06-edit-event edit
+          shot 03-month-busy month-busy
           shot 10-past past
-          shot 11-pick-date pick-date
-          shot 12-pick-time pick-time
-          shot 13-same-time same-time
-          shot 14-anytime-form anytime-form
-          shot 15-done-confirm done-confirm
-          shot 16-undo-confirm undo-confirm
 
       - name: Commit screenshot
         if: github.event_name == 'push'

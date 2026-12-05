@@ -62,26 +62,6 @@ struct IconImage: View {
     }
 }
 
-struct TagPill: View {
-    let title: String
-    let gradient: LinearGradient
-    var height: CGFloat = 28
-    var fontSize: CGFloat = 14
-    var hPadding: CGFloat = 14
-
-    var body: some View {
-        Text(title)
-            .font(.system(size: fontSize, weight: .bold))
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
-            .lineLimit(1)
-            .padding(.horizontal, hPadding)
-            .frame(height: height)
-            .background(gradient, in: Capsule())
-            .fixedSize(horizontal: true, vertical: false)
-    }
-}
-
 struct CircleIconButton: View {
     let icon: String
     let label: String

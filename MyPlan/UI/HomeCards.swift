@@ -86,55 +86,72 @@ struct DoneCircle: View {
     }
 }
 
-/// List card for All Upcoming and Past: Done (or `↩`) circle, up to four text lines, first tag pill.
+/// Date-block list card for All Upcoming and Past (designs 01, 10): tag-coloured date block on the left,
+/// up to three text lines, Done (or `↩`) circle on the right. No tag pill, no tag icon beside the text.
 struct EventListCard: View {
-    let title: String
-    let topLine: String
-    let bottomLine: String
-    /// Past cards of finished events: `✓ Done · Today` in green.
-    var bottomIsDone: Bool = false
+    let event: Event
     let tags: [Tag]
-    var note: String = ""
+    /// Second line; for finished events in Past it is `Done · Today` (shown green with a check).
+    let detail: String
+    var detailIsDone: Bool = false
     var kind: DoneKind = .done
     let onOpen: () -> Void
     let onAction: () -> Void
 
     var body: some View {
-        let first = tags.first
-        HStack(spacing: 12) {
-            DoneCircle(kind: kind, color: Color(hex: 0xB4B4BC),
-                       glyph: kind == .undo ? Tokens.Color.textPrimary : Color(hex: 0xB4B4BC), action: onAction)
+        let tag = event.resolvedTags(in: tags).first
+        let gradient = tag.map { Tokens.gradient(forColourHex: $0.colourHex) } ?? Tokens.noTagGradient
+        HStack(spacing: 14) {
+            dateBlock(gradient: gradient, icon: tag?.icon ?? "calendar")
             VStack(alignment: .leading, spacing: 0) {
-                Text(topLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
-                Text(title).font(.system(size: 17, weight: .heavy)).lineLimit(1)
-                if bottomIsDone {
-                    Text("✓ \(bottomLine)").font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x1E8A47)).lineLimit(1)
+                Text(event.title).font(.system(size: 16, weight: .heavy)).lineLimit(1)
+                if detailIsDone {
+                    Text("✓ \(detail)").font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Color(hex: 0x1F7A42)).lineLimit(1).padding(.top, 2)
                 } else {
-                    Text(bottomLine).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle).lineLimit(1)
+                    Text(detail).font(.system(size: 13)).foregroundStyle(Tokens.Aux.subtle)
+                        .lineLimit(1).padding(.top, 2)
                 }
-                if !note.isEmpty {
+                if !event.notes.isEmpty {
                     // One line only; line breaks read as spaces.
-                    Text(note.replacingOccurrences(of: "\n", with: " "))
-                        .font(.system(size: 14))
+                    Text(event.notes.replacingOccurrences(of: "\n", with: " "))
+                        .font(.system(size: 13))
                         .foregroundStyle(Tokens.Color.textPrimary)
                         .lineLimit(1)
-                        .padding(.top, 5)
+                        .padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let first {
-                TagPill(title: first.name, gradient: Tokens.gradient(forColourHex: first.colourHex),
-                        height: 26, fontSize: 13, hPadding: 12)
-            }
+            DoneCircle(kind: kind, size: 34, color: Color(hex: 0xB4B4BC),
+                       glyph: kind == .undo ? Tokens.Color.textPrimary : Color(hex: 0xB4B4BC), action: onAction)
         }
-        .padding(.horizontal, 16)
-        .frame(height: note.isEmpty ? 86 : 110)
+        .padding(.leading, 10)
+        .padding(.trailing, 14)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
-        .cardStyle()
+        .cardStyle(cornerRadius: 20)
         .accessibilityElement(children: .contain)
+    }
+
+    private func dateBlock(gradient: LinearGradient, icon: String) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(gradient)
+            if event.hasDate {
+                VStack(spacing: 0) {
+                    Text(Fmt.dayNumber.string(from: event.start))
+                        .font(.system(size: 23, weight: .heavy))
+                    Text(Fmt.monthShort.string(from: event.start).uppercased())
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(.white)
+            } else {
+                // A finished No date event has no date to show: tag icon instead.
+                IconImage(name: icon, size: 26, tint: .white)
+            }
+        }
+        .frame(width: 58, height: 62)
     }
 }
 
