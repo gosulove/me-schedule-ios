@@ -1,0 +1,127 @@
+import SwiftUI
+
+extension SwiftUI.Color {
+    init(hexString: String) {
+        let s = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        self.init(hex: UInt32(s, radix: 16) ?? 0x8E8E93)
+    }
+}
+
+extension Tokens {
+    /// Values taken from design/html that tokens.json does not list.
+    enum Aux {
+        static let chipFill = SwiftUI.Color(hex: 0xECECF0)
+        static let timeText = SwiftUI.Color(hex: 0x3A3A40)
+        static let ringNote = SwiftUI.Color(hex: 0x66666C)
+    }
+
+    /// Gradient for a tag colour (keyed by colour, not by tag name).
+    static func gradient(forColourHex hex: String) -> LinearGradient {
+        let key = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16)
+        let pair = key.flatMap { tagGradient[$0] }
+        let start = pair?.start ?? key ?? 0x8E8E93
+        let end = pair?.end ?? start
+        return LinearGradient(
+            colors: [SwiftUI.Color(hex: start), SwiftUI.Color(hex: end)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
+
+    static var liveGradient: LinearGradient {
+        LinearGradient(
+            colors: [SwiftUI.Color(hex: liveStatusGradient.start), SwiftUI.Color(hex: liveStatusGradient.end)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+    }
+}
+
+extension View {
+    func cardStyle() -> some View {
+        self
+            .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous))
+            .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2,
+                    x: Tokens.Shadow.cardX, y: Tokens.Shadow.cardY)
+    }
+}
+
+struct IconImage: View {
+    let name: String
+    var size: CGFloat = 24
+    var tint: Color = Tokens.Color.textPrimary
+
+    var body: some View {
+        Image("icon-\(name)")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .foregroundStyle(tint)
+    }
+}
+
+struct TagPill: View {
+    let title: String
+    let gradient: LinearGradient
+    var height: CGFloat = 28
+    var fontSize: CGFloat = 14
+    var hPadding: CGFloat = 14
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: fontSize, weight: .bold))
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
+            .lineLimit(1)
+            .padding(.horizontal, hPadding)
+            .frame(height: height)
+            .background(gradient, in: Capsule())
+            .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+struct CircleIconButton: View {
+    let icon: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().stroke(Tokens.Color.outline, lineWidth: 2)
+                IconImage(name: icon, size: 23)
+            }
+            .frame(width: 46, height: 46)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+struct NoEventsCard: View {
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("No events").font(.system(size: 18, weight: .heavy))
+            Text("Nothing planned for this day.")
+                .font(.system(size: 14))
+                .foregroundStyle(Tokens.Color.textSecondary)
+                .padding(.top, 4)
+            Button(action: onAdd) {
+                Text("Add Event")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+                    .frame(height: 44)
+                    .background(Tokens.Color.textPrimary, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 14)
+        }
+        .padding(.vertical, 26)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .cardStyle()
+    }
+}

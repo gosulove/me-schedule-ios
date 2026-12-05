@@ -33,7 +33,7 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
-      - name: Build for simulator
+      - name: Build and run unit tests (simulator)
         if: github.event_name == 'push'
         run: |
           set -o pipefail
@@ -43,18 +43,18 @@ jobs:
           c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
           print(c[-1]['udid'])")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcodebuild build -project MyPlan.xcodeproj -scheme MyPlan \
+          xcodebuild test -project MyPlan.xcodeproj -scheme MyPlan \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -n 40
 
       - name: Screenshot home
         if: github.event_name == 'push'
         run: |
-          xcrun simctl boot "$UDID"
+          xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 09:42 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/MyPlan.app
-          xcrun simctl launch "$UDID" com.gosulove.myplan
+          xcrun simctl launch "$UDID" com.gosulove.myplan -UseSampleData
           sleep 4
           mkdir -p screenshots
           xcrun simctl io "$UDID" screenshot screenshots/01-home.png

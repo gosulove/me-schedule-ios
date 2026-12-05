@@ -27,3 +27,27 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+  MyPlanTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - MyPlanTests
+    dependencies:
+      - target: MyPlan
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.gosulove.myplan.tests
+schemes:
+  MyPlan:
+    build:
+      targets:
+        MyPlan: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MyPlanTests
+    archive:
+      config: Release
