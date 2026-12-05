@@ -4,13 +4,14 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
 
 | Step | Status | Notes |
 |---|---|---|
-| S1 | Done, awaiting owner confirmation | XcodeGen project, tokens, 23 icons, app icon, CI build, TestFlight upload workflow |
+| S1 | Done, confirmed | XcodeGen project, tokens, 23 icons, app icon, CI build, TestFlight upload workflow |
 | S2 | Done (dev branch) | SwiftData Tag/Event, default tags on first launch, Debug-only sample data |
 | S3 | Done (dev branch) | Home: week strip, ring card, large/compact cards, empty state |
 | S4 | Done (dev branch) | New/edit sheet, delete + bottom confirmation, `···` menu, tag editor sheet (used by `+ New Tag`) |
 | S5 | Done (dev branch) | Month calendar, day list, No events card |
 | S6 | Done (dev branch) | Settings page, tag list, add/edit/delete tag with confirmation |
-| S7–S8 | Not started | |
+| S7 | Done | Local reminders |
+| S8 | Done | Polish pass against the designs; merged to main; TestFlight upload run by the owner (see below) |
 
 ## S1 notes
 - Project is generated from `project.yml` (XcodeGen); the `.xcodeproj` is not committed.
@@ -53,3 +54,10 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
 - Settings (design 08): Notifications switch and Default reminder menu are stored on the device (`AppSettings`). The new-event form already reads the default reminder. The Notifications switch only takes effect once reminders exist (S7).
 - Tag management (design 09): tap a tag row (whole row, not just `›`) to edit; `+ Add Tag` creates; Delete Tag asks `Delete {name}?` first and keeps the events (they only lose that tag). Names must be unique; Save is disabled for empty or duplicate names. New tags go to the end of the list.
 - Screenshots 08 and 09 added.
+
+## Segment 4 (S7 + S8) notes
+- Reminders: `Reminders` (pure logic, unit tested) decides fire times and the nearest 64; `NotificationScheduler` rebuilds all pending local notifications from the events. It runs after save, delete, the Notifications switch, and whenever the app becomes active. Permission is requested the first time an event with a reminder is saved (or when Notifications is switched back on). Title = event title; body = `12:00 - 13:30 · Place`. All-day reminders count from 09:00 on the day. Banners also show while the app is open.
+- If notification permission is refused in iOS Settings, the app does not show any hint; reminders simply do not appear.
+- S8 polish: the card shadow was blurring the text inside cards; it now sits on the background only. Delete confirmation, tag editor, and all pages were walked through against the designs (see the notes above for the remaining deliberate differences).
+- CI also built the Release configuration once (`[release-check]` commit) and it passed, so the archive step compiles.
+- Not verifiable in the simulator screenshots: actual notification delivery, the `···` menu (02), swipe-back, date picker popups. These need the check on a real iPhone.
