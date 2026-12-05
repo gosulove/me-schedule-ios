@@ -71,6 +71,8 @@ jobs:
           shot 05-new-event new
           shot 06-edit-event edit
           shot 07-delete-confirm delete
+          shot 08-settings settings
+          shot 09-edit-tag tag
 
       - name: Commit screenshot
         if: github.event_name == 'push'

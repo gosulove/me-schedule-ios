@@ -3,6 +3,7 @@ import SwiftData
 
 enum Route: Hashable {
     case month
+    case settings
 }
 
 extension View {
@@ -90,10 +91,11 @@ struct RootView: View {
     var body: some View {
         @Bindable var app = app
         NavigationStack(path: $path) {
-            HomeView(onMonth: { path.append(.month) }, onSettings: {})
+            HomeView(onMonth: { path.append(.month) }, onSettings: { path.append(.settings) })
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .month: MonthView()
+                    case .settings: SettingsView()
                     }
                 }
         }
@@ -113,7 +115,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-empty|new|edit|delete` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-empty|new|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
@@ -123,6 +125,7 @@ struct RootView: View {
         case "month-empty":
             app.select(DateLogic.addDays(1, to: AppClock.now()))
             path = [.month]
+        case "settings", "tag": path = [.settings]
         case "new": app.openNew()
         case "edit": if let lunch { app.openEdit(lunch) }
         case "delete": if let lunch { app.openEdit(lunch) }

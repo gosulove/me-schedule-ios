@@ -83,6 +83,7 @@ struct TagPill: View {
 struct CircleIconButton: View {
     let icon: String
     let label: String
+    var size: CGFloat = 46
     let action: () -> Void
 
     var body: some View {
@@ -91,7 +92,7 @@ struct CircleIconButton: View {
                 Circle().stroke(Tokens.Color.outline, lineWidth: 2)
                 IconImage(name: icon, size: 23)
             }
-            .frame(width: 46, height: 46)
+            .frame(width: size, height: size)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

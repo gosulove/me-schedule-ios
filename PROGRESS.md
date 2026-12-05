@@ -9,7 +9,8 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
 | S3 | Done (dev branch) | Home: week strip, ring card, large/compact cards, empty state |
 | S4 | Done (dev branch) | New/edit sheet, delete + bottom confirmation, `···` menu, tag editor sheet (used by `+ New Tag`) |
 | S5 | Done (dev branch) | Month calendar, day list, No events card |
-| S6–S8 | Not started | |
+| S6 | Done (dev branch) | Settings page, tag list, add/edit/delete tag with confirmation |
+| S7–S8 | Not started | |
 
 ## S1 notes
 - Project is generated from `project.yml` (XcodeGen); the `.xcodeproj` is not committed.
@@ -47,3 +48,8 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
   - Month: tapping a greyed day from the neighbouring month selects it and switches month. Colour bar is the first tag's colour, grey with no tag.
   - Swipe-back works on the month page although the navigation bar is hidden.
 - Unit tests added: month grid, event create/update/delete, draft normalising, tag order, deleting a tag keeps events, unique tag names.
+
+## Segment 3 (S6) notes
+- Settings (design 08): Notifications switch and Default reminder menu are stored on the device (`AppSettings`). The new-event form already reads the default reminder. The Notifications switch only takes effect once reminders exist (S7).
+- Tag management (design 09): tap a tag row (whole row, not just `›`) to edit; `+ Add Tag` creates; Delete Tag asks `Delete {name}?` first and keeps the events (they only lose that tag). Names must be unique; Save is disabled for empty or duplicate names. New tags go to the end of the list.
+- Screenshots 08 and 09 added.
