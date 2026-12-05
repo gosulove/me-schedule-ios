@@ -16,7 +16,6 @@ struct EventFormView: View {
     @State private var timedDuration: TimeInterval
     @State private var deleting: Event?
     @State private var tagEditor: TagEditorTarget?
-    @FocusState private var titleFocused: Bool
 
     init(target: EditorTarget) {
         self.target = target
@@ -62,7 +61,14 @@ struct EventFormView: View {
             .presentationBackground(Tokens.Color.background)
             .presentationCornerRadius(Tokens.Radius.sheet)
         }
-        .onAppear { if isNew { titleFocused = true } }
+        .task {
+            #if DEBUG
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count, args[i + 1] == "delete" {
+                deleting = target.event
+            }
+            #endif
+        }
     }
 
     // MARK: Top bar
@@ -112,7 +118,6 @@ struct EventFormView: View {
                 Text("Title").font(.system(size: 15)).foregroundStyle(hint)
                 TextField("Event title", text: $draft.title)
                     .font(.system(size: 21, weight: .heavy))
-                    .focused($titleFocused)
                     .submitLabel(.done)
                     .padding(.vertical, 4)
             }

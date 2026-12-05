@@ -6,24 +6,78 @@ enum Route: Hashable {
 }
 
 extension View {
-    /// Bottom confirmation for deleting an event (design 07).
+    /// Bottom confirmation card (design 07): title, message, red confirm button, separate Cancel.
+    func confirmSheet(isPresented: Binding<Bool>, title: String, message: String,
+                      confirmTitle: String, onConfirm: @escaping () -> Void) -> some View {
+        overlay {
+            ZStack(alignment: .bottom) {
+                if isPresented.wrappedValue {
+                    Color.black.opacity(0.4)
+                        .ignoresSafeArea()
+                        .onTapGesture { isPresented.wrappedValue = false }
+                        .transition(.opacity)
+                    VStack(spacing: 10) {
+                        VStack(spacing: 0) {
+                            VStack(spacing: 5) {
+                                Text(title).font(.system(size: 17, weight: .heavy))
+                                Text(message)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Tokens.Color.textSecondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 18)
+                            .padding(.bottom, 14)
+                            Tokens.Color.divider.frame(height: 1)
+                            Button {
+                                onConfirm()
+                                isPresented.wrappedValue = false
+                            } label: {
+                                Text(confirmTitle)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundStyle(Tokens.Color.destructive)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 56)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        Button { isPresented.wrappedValue = false } label: {
+                            Text("Cancel")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(Tokens.Color.textPrimary)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                                .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom))
+                    .accessibilityAddTraits(.isModal)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: isPresented.wrappedValue)
+        }
+    }
+
+    /// Confirmation for deleting an event (design 07).
     func deleteConfirmation(for event: Binding<Event?>, onDelete: @escaping (Event) -> Void) -> some View {
-        confirmationDialog(
-            "Delete this event?",
+        confirmSheet(
             isPresented: Binding(
                 get: { event.wrappedValue != nil },
                 set: { if !$0 { event.wrappedValue = nil } }
             ),
-            titleVisibility: .visible,
-            presenting: event.wrappedValue
-        ) { e in
-            Button("Delete Event", role: .destructive) {
+            title: "Delete this event?",
+            message: "\(event.wrappedValue?.title ?? "") and its reminder will be removed.",
+            confirmTitle: "Delete Event"
+        ) {
+            if let e = event.wrappedValue {
                 event.wrappedValue = nil
                 onDelete(e)
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { e in
-            Text("\(e.title) and its reminder will be removed.")
         }
     }
 }
@@ -71,7 +125,7 @@ struct RootView: View {
             path = [.month]
         case "new": app.openNew()
         case "edit": if let lunch { app.openEdit(lunch) }
-        case "delete": if let lunch { app.requestDelete(lunch) }
+        case "delete": if let lunch { app.openEdit(lunch) }
         default: break
         }
     }

@@ -49,18 +49,14 @@ struct TagEditorView: View {
             .scrollClipDisabled()
         }
         .background(Tokens.Color.background.ignoresSafeArea())
-        .confirmationDialog(
-            "Delete \(originalName)?",
+        .confirmSheet(
             isPresented: $confirmDelete,
-            titleVisibility: .visible
+            title: "Delete \(originalName)?",
+            message: "Events using this tag will be kept.",
+            confirmTitle: "Delete Tag"
         ) {
-            Button("Delete Tag", role: .destructive) {
-                if let tag = target.tag { TagService.delete(tag, in: context) }
-                dismiss()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Events using this tag will be kept.")
+            if let tag = target.tag { TagService.delete(tag, in: context) }
+            dismiss()
         }
     }
 
