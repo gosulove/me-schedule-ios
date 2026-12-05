@@ -7,7 +7,9 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
 | S1 | Done, awaiting owner confirmation | XcodeGen project, tokens, 23 icons, app icon, CI build, TestFlight upload workflow |
 | S2 | Done (dev branch) | SwiftData Tag/Event, default tags on first launch, Debug-only sample data |
 | S3 | Done (dev branch) | Home: week strip, ring card, large/compact cards, empty state |
-| S4–S8 | Not started | |
+| S4 | Done (dev branch) | New/edit sheet, delete + bottom confirmation, `···` menu, tag editor sheet (used by `+ New Tag`) |
+| S5 | Done (dev branch) | Month calendar, day list, No events card |
+| S6–S8 | Not started | |
 
 ## S1 notes
 - Project is generated from `project.yml` (XcodeGen); the `.xcodeproj` is not committed.
@@ -29,3 +31,19 @@ Spec version implemented: see `SPEC_VERSION` (1.2.0).
   - Swiping the week strip moves the selected date by 7 days.
   - New event start = the next whole hour of the current time, on the selected day.
 - Settings, month, and add/edit/delete buttons exist on Home but are wired in segments 2 and 3.
+
+## Segment 2 (S4 + S5) notes
+- CI green (build + unit tests). Screenshots 01, 03, 04, 05, 06, 07 are in `screenshots/` (one simulator, sample data, 09:42). 02 (`···` menu) is a system menu that cannot be opened from a launch argument, so it has no screenshot.
+- Differences from the designs, all deliberate:
+  - Date/time rows use the system compact `DatePicker` (two pills: `4 Dec 2026` and `10:00`, 24 h, English) instead of one pill like `4 Dec, 14:00`, because the spec asks for the system picker. The switch is the system switch (green when on).
+  - Tag gradients follow tokens 1.2.0 (Dining differs from the PNG); Health and Family use the filled `plus-cross` / `house` icons.
+  - The 05 PNG shows a filled example form; the screenshot is the empty new-event form. Placeholder text `Event title` / `Optional` is added.
+  - Delete confirmation is a custom bottom card (design 07) rather than the system dialog, because iOS 26 shows the system dialog as a popover without Cancel.
+- Decisions where the spec is silent:
+  - Changing Starts moves Ends by the same amount (duration kept); Ends cannot be set before Starts.
+  - Turning All-day on snaps both dates to midnight; turning it off restores the previous time of day and duration. All-day events show `All day`.
+  - Saving selects the event's start day on Home.
+  - `+ New Tag` in the form opens the tag editor; the new tag is selected in the event automatically. Tag names are unique (case-insensitive); Save is disabled otherwise.
+  - Month: tapping a greyed day from the neighbouring month selects it and switches month. Colour bar is the first tag's colour, grey with no tag.
+  - Swipe-back works on the month page although the navigation bar is hidden.
+- Unit tests added: month grid, event create/update/delete, draft normalising, tag order, deleting a tag keeps events, unique tag names.
