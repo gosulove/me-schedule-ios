@@ -15,7 +15,7 @@ enum Fmt {
     static let dayNumber = make("d")
     static let monthTitle = make("MMMM yyyy")
     static let listDate = make("EEE, d MMMM")
-    static let formDate = make("d MMM")
+    static let shortDate = make("EEE d MMM")
     static let dayMonthTime = make("d MMM, HH:mm")
 
     static func timeRange<E: Schedulable>(_ e: E) -> String {
@@ -24,6 +24,11 @@ enum Fmt {
             return "\(time.string(from: e.start)) - \(time.string(from: e.end))"
         }
         return "\(time.string(from: e.start)) - \(dayMonthTime.string(from: e.end))"
+    }
+
+    /// List card first line: `Fri 4 Dec · 12:00 - 13:30`.
+    static func listLine<E: Schedulable>(_ e: E) -> String {
+        "\(shortDate.string(from: e.start)) · \(timeRange(e))"
     }
 
     static func duration(_ minutes: Int) -> String {

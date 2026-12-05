@@ -74,13 +74,7 @@ jobs:
             xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
           }
           shot 01-home ""
-          shot 03-month month
-          shot 04-month-empty month-empty
-          shot 05-new-event new
-          shot 06-edit-event edit
-          shot 07-delete-confirm delete
-          shot 08-settings settings
-          shot 09-edit-tag tag
+          shot 10-past past
 
       - name: Commit screenshot
         if: github.event_name == 'push'

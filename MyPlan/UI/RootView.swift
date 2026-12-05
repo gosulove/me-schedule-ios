@@ -4,6 +4,7 @@ import SwiftData
 enum Route: Hashable {
     case month
     case settings
+    case past
 }
 
 extension View {
@@ -92,11 +93,14 @@ struct RootView: View {
     var body: some View {
         @Bindable var app = app
         NavigationStack(path: $path) {
-            HomeView(onMonth: { path.append(.month) }, onSettings: { path.append(.settings) })
+            HomeView(onMonth: { path.append(.month) },
+                     onSettings: { path.append(.settings) },
+                     onPast: { path.append(.past) })
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .month: MonthView()
                     case .settings: SettingsView()
+                    case .past: PastView()
                     }
                 }
         }
@@ -104,10 +108,6 @@ struct RootView: View {
             EventFormView(target: target)
                 .presentationBackground(Tokens.Color.background)
                 .presentationCornerRadius(Tokens.Radius.sheet)
-        }
-        .deleteConfirmation(for: $app.deleteTarget) { event in
-            EventService.delete(event, in: context)
-            NotificationScheduler.sync(context)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { NotificationScheduler.sync(context) }
@@ -121,7 +121,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-empty|new|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-empty|past|new|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
@@ -131,6 +131,7 @@ struct RootView: View {
         case "month-empty":
             app.select(DateLogic.addDays(1, to: AppClock.now()))
             path = [.month]
+        case "past": path = [.past]
         case "settings", "tag": path = [.settings]
         case "new": app.openNew()
         case "edit": if let lunch { app.openEdit(lunch) }

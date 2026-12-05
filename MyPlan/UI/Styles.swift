@@ -11,8 +11,7 @@ extension Tokens {
     /// Values taken from design/html that tokens.json does not list.
     enum Aux {
         static let chipFill = SwiftUI.Color(hex: 0xECECF0)
-        static let timeText = SwiftUI.Color(hex: 0x3A3A40)
-        static let ringNote = SwiftUI.Color(hex: 0x66666C)
+        static let subtle = SwiftUI.Color(hex: 0x55555C)
         static let dimDay = SwiftUI.Color(hex: 0x6E6E76)
     }
 
@@ -26,6 +25,12 @@ extension Tokens {
             colors: [SwiftUI.Color(hex: start), SwiftUI.Color(hex: end)],
             startPoint: .topLeading, endPoint: .bottomTrailing
         )
+    }
+
+    /// Main card background when the event has no tag.
+    static var noTagGradient: LinearGradient {
+        LinearGradient(colors: [SwiftUI.Color(hex: 0x8E8E93), SwiftUI.Color(hex: 0x636366)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     static var liveGradient: LinearGradient {
@@ -105,12 +110,14 @@ struct CircleIconButton: View {
 }
 
 struct NoEventsCard: View {
+    var title = "No events"
+    var message = "Nothing planned for this day."
     let onAdd: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            Text("No events").font(.system(size: 18, weight: .heavy))
-            Text("Nothing planned for this day.")
+            Text(title).font(.system(size: 18, weight: .heavy))
+            Text(message)
                 .font(.system(size: 14))
                 .foregroundStyle(Tokens.Color.textSecondary)
                 .padding(.top, 4)

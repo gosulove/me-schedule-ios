@@ -23,7 +23,6 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(DateLogic.startOfWeek(containing: d(2026, 12, 4, 9), calendar: cal), d(2026, 11, 30))
         XCTAssertEqual(DateLogic.startOfWeek(containing: d(2026, 12, 6, 23), calendar: cal), d(2026, 11, 30))
         XCTAssertEqual(DateLogic.startOfWeek(containing: d(2026, 11, 30), calendar: cal), d(2026, 11, 30))
-        XCTAssertEqual(DateLogic.weekDays(containing: d(2026, 12, 4), calendar: cal).count, 7)
     }
 
     func testOccursOnDay() {
@@ -44,23 +43,75 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(DateLogic.newEventStart(on: d(2026, 12, 9), now: d(2026, 12, 4, 9, 42), calendar: cal), d(2026, 12, 9, 10))
     }
 
-    func testRingLive() {
-        let sync = Slot(start: d(2026, 12, 4, 9), end: d(2026, 12, 4, 10, 12))
-        let lunch = Slot(start: d(2026, 12, 4, 12), end: d(2026, 12, 4, 13, 30))
-        let info = DateLogic.ringInfo(events: [lunch, sync], now: d(2026, 12, 4, 9, 42))
-        XCTAssertEqual(info?.kind, .live)
-        XCTAssertEqual(info?.minutes, 30)
-        XCTAssertEqual(info?.progress ?? 0, 42.0 / 72.0, accuracy: 0.001)
+    // MARK: Upcoming / past, hero, relative text (home 2.0)
+
+    private func slot(_ start: Date, _ end: Date, allDay: Bool = false) -> Slot {
+        Slot(start: start, end: end, allDay: allDay)
     }
 
-    func testRingNextAndNone() {
-        let lunch = Slot(start: d(2026, 12, 4, 12), end: d(2026, 12, 4, 13, 30))
-        let info = DateLogic.ringInfo(events: [lunch], now: d(2026, 12, 4, 11, 42))
-        XCTAssertEqual(info?.kind, .next)
-        XCTAssertEqual(info?.minutes, 18)
-        XCTAssertNil(DateLogic.ringInfo(events: [lunch], now: d(2026, 12, 4, 14)))
-        let allDay = Slot(start: d(2026, 12, 4), end: d(2026, 12, 4), allDay: true)
-        XCTAssertNil(DateLogic.ringInfo(events: [allDay], now: d(2026, 12, 4, 9)))
+    func testUpcomingAndPastSplit() {
+        let now = d(2026, 12, 4, 9, 42)
+        let ended = slot(d(2026, 12, 4, 7), d(2026, 12, 4, 8))
+        let live = slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12))
+        let later = slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13, 30))
+        let allDayToday = slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)
+        let allDayYesterday = slot(d(2026, 12, 3), d(2026, 12, 3), allDay: true)
+        let longAgo = slot(d(2026, 12, 1, 10), d(2026, 12, 1, 11))
+        let parts = DateLogic.partition([later, longAgo, allDayYesterday, live, allDayToday, ended], now: now, calendar: cal)
+        // Earliest start first; the all-day event of today stays upcoming until the day ends.
+        XCTAssertEqual(parts.upcoming.map(\.start), [allDayToday.start, live.start, later.start])
+        // Most recently finished first.
+        XCTAssertEqual(parts.past.map(\.start), [ended.start, allDayYesterday.start, longAgo.start])
+        // At the exact end time an event is already past.
+        XCTAssertFalse(DateLogic.isUpcoming(live, now: live.end, calendar: cal))
+        // Multi-day events appear once.
+        let trip = slot(d(2026, 12, 3, 20), d(2026, 12, 6, 8))
+        XCTAssertEqual(DateLogic.partition([trip], now: now, calendar: cal).upcoming.count, 1)
+    }
+
+    func testHeroSelection() {
+        let now = d(2026, 12, 4, 9, 42)
+        let allDay = slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)
+        let live1 = slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10))
+        let live2 = slot(d(2026, 12, 4, 9, 30), d(2026, 12, 4, 11))
+        let later = slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13))
+        // Live event with the earliest start wins; all-day events are never "live".
+        let a = DateLogic.splitHero(upcoming: [allDay, live1, live2, later], now: now)
+        XCTAssertEqual(a.hero?.start, live1.start)
+        XCTAssertEqual(a.rest.map(\.start), [allDay.start, live2.start, later.start])
+        // Nothing live: the first upcoming event.
+        let b = DateLogic.splitHero(upcoming: [later, slot(d(2026, 12, 5, 9), d(2026, 12, 5, 10))], now: now)
+        XCTAssertEqual(b.hero?.start, later.start)
+        XCTAssertEqual(b.rest.count, 1)
+        XCTAssertNil(DateLogic.splitHero(upcoming: [Slot](), now: now).hero)
+    }
+
+    func testRelativeText() {
+        let now = d(2026, 12, 4, 9, 42)
+        func rel(_ s: Slot) -> String { DateLogic.relativeText(s, now: now, calendar: cal) }
+        XCTAssertEqual(rel(slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12))), "30 min left")
+        XCTAssertEqual(rel(slot(d(2026, 12, 4, 10), d(2026, 12, 4, 11))), "in 18 min")
+        XCTAssertEqual(rel(slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13, 30))), "in 2 h 18 min")
+        XCTAssertEqual(rel(slot(d(2026, 12, 4, 11, 42), d(2026, 12, 4, 13))), "in 2 h")
+        XCTAssertEqual(rel(slot(d(2026, 12, 5, 8), d(2026, 12, 5, 9))), "Tomorrow")
+        XCTAssertEqual(rel(slot(d(2026, 12, 9, 15, 30), d(2026, 12, 9, 21, 30))), "in 5 days")
+        XCTAssertEqual(rel(slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)), "Today")
+        XCTAssertEqual(rel(slot(d(2026, 12, 5), d(2026, 12, 5), allDay: true)), "Tomorrow")
+        XCTAssertEqual(rel(slot(d(2026, 12, 7), d(2026, 12, 7), allDay: true)), "in 3 days")
+        // An all-day event that started earlier and is still running counts as today.
+        XCTAssertEqual(rel(slot(d(2026, 12, 3), d(2026, 12, 5), allDay: true)), "Today")
+    }
+
+    func testPastTextAndHeroLine() {
+        let now = d(2026, 12, 4, 9, 42)
+        func past(_ s: Slot) -> String { DateLogic.pastText(s, now: now, calendar: cal) }
+        XCTAssertEqual(past(slot(d(2026, 12, 4, 7), d(2026, 12, 4, 8))), "Today")
+        XCTAssertEqual(past(slot(d(2026, 12, 3, 20), d(2026, 12, 3, 21))), "Yesterday")
+        XCTAssertEqual(past(slot(d(2026, 12, 1, 10), d(2026, 12, 1, 11))), "3 days ago")
+        XCTAssertEqual(past(slot(d(2026, 12, 3), d(2026, 12, 3), allDay: true)), "Yesterday")
+        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12)), now: now, calendar: cal), "Today · 09:00 - 10:12")
+        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 5, 9), d(2026, 12, 5, 10)), now: now, calendar: cal), "Tomorrow · 09:00 - 10:00")
+        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true), now: now, calendar: cal), "Today · All day")
     }
 
     func testMonthGrid() {

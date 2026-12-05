@@ -16,30 +16,23 @@ struct TagEditorTarget: Identifiable {
 
 @Observable
 final class AppState {
+    /// Day selected in the month calendar (also where a new event from the calendar goes).
     var selectedDate: Date = DateLogic.startOfDay(AppClock.now())
     var editor: EditorTarget?
-    var deleteTarget: Event?
 
     func select(_ date: Date) {
         selectedDate = DateLogic.startOfDay(date)
     }
 
-    func moveWeek(by weeks: Int) {
-        selectedDate = DateLogic.addDays(7 * weeks, to: selectedDate)
-    }
-
-    func openNew() {
+    /// New event on `day`, or today when nil (from Home).
+    func openNew(on day: Date? = nil) {
         editor = EditorTarget(
             event: nil,
-            draft: .new(on: selectedDate, now: AppClock.now(), reminder: AppSettings.defaultReminder)
+            draft: .new(on: day ?? AppClock.now(), now: AppClock.now(), reminder: AppSettings.defaultReminder)
         )
     }
 
     func openEdit(_ event: Event) {
         editor = EditorTarget(event: event, draft: EventDraft(event))
-    }
-
-    func requestDelete(_ event: Event) {
-        deleteTarget = event
     }
 }

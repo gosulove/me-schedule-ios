@@ -18,7 +18,7 @@ struct MonthView: View {
             HStack {
                 roundButton("chevron-left", label: "Back to My Plan") { dismiss() }
                 Spacer()
-                roundButton("plus", label: "New event") { app.openNew() }
+                roundButton("plus", label: "New event") { app.openNew(on: app.selectedDate) }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -49,7 +49,7 @@ struct MonthView: View {
             ScrollView {
                 VStack(spacing: 10) {
                     if dayEvents.isEmpty {
-                        NoEventsCard(onAdd: { app.openNew() })
+                        NoEventsCard(onAdd: { app.openNew(on: app.selectedDate) })
                     }
                     ForEach(dayEvents, id: \.uid) { event in
                         eventRow(event)
