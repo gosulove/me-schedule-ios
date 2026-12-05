@@ -12,7 +12,6 @@ struct EventFormView: View {
 
     @State private var draft: EventDraft
     @State private var picker: PickerKind?
-    @State private var dateCardTop: CGFloat = 0
     @State private var deleting: Event?
     @State private var tagEditor: TagEditorTarget?
 
@@ -38,9 +37,6 @@ struct EventFormView: View {
                     detailsCard
                     if !isNew { deleteButton }
                 }
-                .coordinateSpace(name: "form")
-                .onPreferenceChange(DateCardTopKey.self) { dateCardTop = $0 }
-                .overlay(alignment: .topLeading) { pickerLayer }
                 .padding(.horizontal, Tokens.Spacing.pageMargin)
                 .padding(.top, 2)
                 .padding(.bottom, 30)
@@ -206,23 +202,18 @@ struct EventFormView: View {
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
         .cardStyle()
-        .background(GeometryReader { g in
-            Color.clear.preference(key: DateCardTopKey.self, value: g.frame(in: .named("form")).minY)
-        })
+        .overlay(alignment: .topLeading) { pickerLayer }
+        .zIndex(1)
     }
 
     /// Dismiss layer plus the floating date / time panel (designs 11, 12).
     @ViewBuilder private var pickerLayer: some View {
         if let kind = picker {
-            ZStack(alignment: .topLeading) {
-                Color.clear
-                Group {
-                    switch kind {
-                    case .date: DatePanel(selected: $draft.start, onDone: { picker = nil })
-                    case .time: TimePanel(selected: $draft.start, onDone: { picker = nil })
-                    }
+            Group {
+                switch kind {
+                case .date: DatePanel(selected: $draft.start, onDone: { picker = nil })
+                case .time: TimePanel(selected: $draft.start, onDone: { picker = nil })
                 }
-                .padding(.top, dateCardTop + 4 + rowHeight + 4)
             }
             // Tapping anywhere outside the panel closes it and keeps the chosen values.
             .background {
@@ -230,6 +221,7 @@ struct EventFormView: View {
                     .padding(-2000)
                     .onTapGesture { picker = nil }
             }
+            .padding(.top, 4 + rowHeight + 4)
             .transition(.opacity)
         }
     }
@@ -364,11 +356,6 @@ struct EventFormView: View {
         NotificationScheduler.sync(context, requestingPermission: draft.reminder != .none)
         dismiss()
     }
-}
-
-private struct DateCardTopKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// Floating card shared by both panels.
