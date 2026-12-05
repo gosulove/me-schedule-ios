@@ -49,7 +49,6 @@ enum Tokens {
         0xE0457B: (0xF2709C, 0xD63A78),
         0x8A5FE0: (0xB273EE, 0x7C5EE0),
     ]
-    static let liveStatusGradient: (start: UInt32, end: UInt32) = (0x3FAE72, 0x1C8F92)
 
     enum LargeIcon {
         static let backdropAlpha = 0.15

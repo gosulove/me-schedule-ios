@@ -35,48 +35,38 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(DateLogic.newEventStart(on: d(2026, 12, 9), now: d(2026, 12, 4, 9, 42), calendar: cal), d(2026, 12, 9, 10))
     }
 
-    // MARK: Past rule (2.1): start + 1 hour
+    // MARK: Past rule (2.1.1): the start time itself
 
     func testUpcomingAndPastSplit() {
         let now = d(2026, 12, 4, 9, 42)
-        let justPast = Slot(start: d(2026, 12, 4, 8, 42))      // exactly 1 hour ago -> past
-        let live = Slot(start: d(2026, 12, 4, 8, 43))          // 59 min ago -> still upcoming (live)
+        let startsNow = Slot(start: now)                          // at the start time -> already past
+        let justStarted = Slot(start: d(2026, 12, 4, 9, 41))
+        let inOneMinute = Slot(start: d(2026, 12, 4, 9, 43))
         let later = Slot(start: d(2026, 12, 4, 12))
         let longAgo = Slot(start: d(2026, 12, 1, 10))
-        let allDayLegacy = Slot(start: d(2026, 12, 3, 9))
-        let parts = DateLogic.partition([later, longAgo, live, justPast, allDayLegacy], now: now)
-        XCTAssertEqual(parts.upcoming.map(\.start), [live.start, later.start])
+        let parts = DateLogic.partition([later, longAgo, justStarted, startsNow, inOneMinute], now: now)
+        XCTAssertEqual(parts.upcoming.map(\.start), [inOneMinute.start, later.start])
         // Latest start first.
-        XCTAssertEqual(parts.past.map(\.start), [justPast.start, allDayLegacy.start, longAgo.start])
-        XCTAssertTrue(DateLogic.isUpcoming(live, now: now))
-        XCTAssertFalse(DateLogic.isUpcoming(justPast, now: now))
-        XCTAssertTrue(DateLogic.isLive(live, now: now))
-        XCTAssertFalse(DateLogic.isLive(later, now: now))
-        // Starting right now is live; the moment it turns an hour old it is past.
-        XCTAssertTrue(DateLogic.isLive(Slot(start: now), now: now))
-        XCTAssertFalse(DateLogic.isUpcoming(Slot(start: now), now: now.addingTimeInterval(3600)))
+        XCTAssertEqual(parts.past.map(\.start), [startsNow.start, justStarted.start, longAgo.start])
+        XCTAssertFalse(DateLogic.isUpcoming(startsNow, now: now))
+        XCTAssertTrue(DateLogic.isUpcoming(inOneMinute, now: now))
+        // An event moved into the future comes back from Past.
+        XCTAssertTrue(DateLogic.isUpcoming(Slot(start: d(2026, 12, 4, 9, 41)), now: d(2026, 12, 4, 9, 0)))
     }
 
-    func testHeroSelection() {
-        let now = d(2026, 12, 4, 9, 42)
-        let live1 = Slot(start: d(2026, 12, 4, 9))
-        let live2 = Slot(start: d(2026, 12, 4, 9, 30))
-        let later = Slot(start: d(2026, 12, 4, 12))
-        let a = DateLogic.splitHero(upcoming: [live1, live2, later], now: now)
-        XCTAssertEqual(a.hero?.start, live1.start)
-        XCTAssertEqual(a.rest.map(\.start), [live2.start, later.start])
-        let b = DateLogic.splitHero(upcoming: [later, Slot(start: d(2026, 12, 5, 9))], now: now)
-        XCTAssertEqual(b.hero?.start, later.start)
-        XCTAssertNil(DateLogic.splitHero(upcoming: [Slot](), now: now).hero)
+    func testHeroIsAlwaysTheNextEvent() {
+        let first = Slot(start: d(2026, 12, 4, 12))
+        let second = Slot(start: d(2026, 12, 5, 9))
+        let r = DateLogic.splitHero(upcoming: [first, second])
+        XCTAssertEqual(r.hero?.start, first.start)
+        XCTAssertEqual(r.rest.map(\.start), [second.start])
+        XCTAssertNil(DateLogic.splitHero(upcoming: [Slot]()).hero)
     }
 
     func testRelativeText() {
         let now = d(2026, 12, 4, 9, 42)
         func rel(_ s: Slot) -> String { DateLogic.relativeText(s, now: now, calendar: cal) }
-        XCTAssertEqual(rel(Slot(start: now)), "Just now")
-        XCTAssertEqual(rel(Slot(start: now.addingTimeInterval(-59))), "Just now")
-        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 9))), "42 min ago")
-        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 8, 43))), "59 min ago")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 9, 43))), "in 1 min")
         XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 10))), "in 18 min")
         XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 12))), "in 2 h 18 min")
         XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 11, 42))), "in 2 h")
@@ -105,8 +95,7 @@ final class DateLogicTests: XCTestCase {
     }
 
     func testFormatting() {
-        XCTAssertEqual(Fmt.ago(30), "30 min ago")
-        XCTAssertEqual(Fmt.until(18), "in 18 min")
+                XCTAssertEqual(Fmt.until(18), "in 18 min")
         XCTAssertEqual(Fmt.until(135), "in 2 h 15 min")
         XCTAssertEqual(Fmt.repeatLabel(1), "1 time")
         XCTAssertEqual(Fmt.repeatLabel(3), "3 times")

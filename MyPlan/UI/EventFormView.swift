@@ -29,6 +29,8 @@ struct EventFormView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+                .background(Tokens.Color.background)
+                .zIndex(1)
             ScrollView {
                 VStack(spacing: Tokens.Spacing.cardGapForm) {
                     titleCard
@@ -42,7 +44,6 @@ struct EventFormView: View {
                 .padding(.bottom, 30)
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollClipDisabled()
         }
         .background(Tokens.Color.background.ignoresSafeArea())
         .environment(\.locale, Locale(identifier: "en_GB"))

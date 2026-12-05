@@ -61,7 +61,7 @@ struct HomeView: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         let parts = DateLogic.partition(events, now: now)
-        let split = DateLogic.splitHero(upcoming: parts.upcoming, now: now)
+        let split = DateLogic.splitHero(upcoming: parts.upcoming)
 
         ScrollView {
             VStack(spacing: 0) {
@@ -98,6 +98,7 @@ struct HomeView: View {
                                 topLine: Fmt.listLine(event),
                                 bottomLine: DateLogic.relativeText(event, now: now),
                                 tags: event.resolvedTags(in: tags),
+                                note: event.notes,
                                 onOpen: { app.openEdit(event) }
                             )
                         }

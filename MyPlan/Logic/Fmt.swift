@@ -39,6 +39,5 @@ enum Fmt {
         return m == 0 ? "\(h) h" : "\(h) h \(m) min"
     }
 
-    static func ago(_ minutes: Int) -> String { "\(duration(minutes)) ago" }
     static func until(_ minutes: Int) -> String { "in \(duration(minutes))" }
 }

@@ -35,6 +35,8 @@ struct TagEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+                .background(Tokens.Color.background)
+                .zIndex(1)
             ScrollView {
                 VStack(spacing: 12) {
                     previewCard
@@ -46,7 +48,6 @@ struct TagEditorView: View {
                 .padding(.bottom, 30)
             }
             .scrollDismissesKeyboard(.interactively)
-            .scrollClipDisabled()
         }
         .background(Tokens.Color.background.ignoresSafeArea())
         .confirmSheet(

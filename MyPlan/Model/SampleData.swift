@@ -27,11 +27,11 @@ enum SampleData {
 
     private static let rows: [Row] = [
         Row(title: "Team Sync", start: "2026-12-04T09:00", tags: ["Work"], location: "Meeting Room 3A", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Lunch with Client", start: "2026-12-04T12:00", tags: ["Dining"], location: "Din Tai Fung, Taikoo Li", notes: "Table booked for two", reminder: .thirtyMinutes),
-        Row(title: "Dentist Visit", start: "2026-12-04T15:30", tags: ["Health"], location: "Orchard Road", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Lunch with Client", start: "2026-12-04T12:00", tags: ["Dining"], location: "Din Tai Fung, Taikoo Li", notes: "Table booked for two. Ask for the quiet corner near the window.", reminder: .thirtyMinutes),
+        Row(title: "Dentist Visit", start: "2026-12-04T15:30", tags: ["Health"], location: "Orchard Road", notes: "Bring insurance card and last X-ray report", reminder: .thirtyMinutes),
         Row(title: "Family Dinner", start: "2026-12-04T19:30", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
         Row(title: "Supplier Call", start: "2026-12-01T10:00", tags: ["Work"], location: "Online", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Flight to Beijing", start: "2026-12-09T15:30", tags: ["Travel"], location: "Terminal 3", notes: "", reminder: .oneHour),
+        Row(title: "Flight to Beijing", start: "2026-12-09T15:30", tags: ["Travel"], location: "Terminal 3", notes: "Check in online one day before departure", reminder: .oneHour),
         Row(title: "Family Dinner", start: "2026-12-18T19:30", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
         Row(title: "Christmas Eve Dinner", start: "2026-12-24T19:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
     ]

@@ -32,13 +32,6 @@ extension Tokens {
         LinearGradient(colors: [SwiftUI.Color(hex: 0x8E8E93), SwiftUI.Color(hex: 0x636366)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
-
-    static var liveGradient: LinearGradient {
-        LinearGradient(
-            colors: [SwiftUI.Color(hex: liveStatusGradient.start), SwiftUI.Color(hex: liveStatusGradient.end)],
-            startPoint: .topLeading, endPoint: .bottomTrailing
-        )
-    }
 }
 
 extension View {

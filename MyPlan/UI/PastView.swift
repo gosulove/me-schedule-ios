@@ -42,6 +42,7 @@ struct PastView: View {
                                     topLine: Fmt.listLine(event),
                                     bottomLine: DateLogic.pastText(event, now: now),
                                     tags: event.resolvedTags(in: tags),
+                                    note: event.notes,
                                     onOpen: { app.openEdit(event) }
                                 )
                             }
