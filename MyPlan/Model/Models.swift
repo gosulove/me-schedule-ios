@@ -50,7 +50,15 @@ final class Tag {
 final class Event {
     @Attribute(.unique) var uid: UUID
     var title: String
+    /// Start date and time. Without a time it is the start of the day; without a date it is
+    /// `Event.noDateStart` (see `hasDate` / `hasTime`).
     var start: Date
+    /// 2.1.2: false = "No date" (an Anytime event). New column; existing rows are timed events.
+    var hasDate: Bool = true
+    /// 2.1.2: false = "No time" (date only, or no date). New column; existing rows have a time.
+    var hasTime: Bool = true
+    /// 2.1.2: creation time, used for the order of same-time and Anytime cards. Old rows keep the epoch.
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
     /// Legacy (2.0): the end time is no longer used. Kept only so existing stores open unchanged.
     var end: Date
     /// Legacy (2.0): all-day events are converted by `Migration.upgradeFrom20`; always false afterwards.
@@ -74,12 +82,19 @@ final class Event {
         set { tagIds = newValue.map { [$0] } ?? [] }
     }
 
-    init(title: String, start: Date, reminder: ReminderOption = .oneHour, repeatCount: Int = 1,
-         tagId: UUID? = nil, location: String = "", notes: String = "") {
+    /// Stored `start` of an event without a date.
+    static let noDateStart = Date(timeIntervalSince1970: 0)
+
+    init(title: String, start: Date, hasDate: Bool = true, hasTime: Bool = true,
+         reminder: ReminderOption = .oneHour, repeatCount: Int = 1,
+         tagId: UUID? = nil, location: String = "", notes: String = "", createdAt: Date = Date()) {
         self.uid = UUID()
         self.title = title
-        self.start = start
-        self.end = start
+        self.start = hasDate ? start : Event.noDateStart
+        self.hasDate = hasDate
+        self.hasTime = hasDate && hasTime
+        self.createdAt = createdAt
+        self.end = self.start
         self.allDay = false
         self.reminderRaw = reminder.rawValue
         self.repeatCount = repeatCount

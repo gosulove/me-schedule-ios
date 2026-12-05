@@ -28,6 +28,16 @@ enum Migration {
             e.end = e.start
             changed = true
         }
+        // 2.1.2: no date means no time; Anytime events (no date or no time) never remind.
+        if !e.hasDate && e.hasTime {
+            e.hasTime = false
+            changed = true
+        }
+        if !(e.hasDate && e.hasTime) && (e.reminder != .none || e.repeatCount != 1) {
+            e.reminder = .none
+            e.repeatCount = 1
+            changed = true
+        }
         if !(1...Reminders.maxRepeat).contains(e.repeatCount) {
             e.repeatCount = min(max(e.repeatCount, 1), Reminders.maxRepeat)
             changed = true

@@ -4,6 +4,9 @@ struct ReminderInput {
     let id: UUID
     let title: String
     let start: Date
+    var hasDate: Bool = true
+    var hasTime: Bool = true
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
     let reminder: ReminderOption
     let repeatCount: Int
     let location: String
@@ -13,8 +16,8 @@ extension ReminderInput: Schedulable {}
 
 extension ReminderInput {
     init(_ e: Event) {
-        self.init(id: e.uid, title: e.title, start: e.start, reminder: e.reminder,
-                  repeatCount: e.repeatCount, location: e.location)
+        self.init(id: e.uid, title: e.title, start: e.start, hasDate: e.hasDate, hasTime: e.hasTime,
+                  createdAt: e.createdAt, reminder: e.reminder, repeatCount: e.repeatCount, location: e.location)
     }
 }
 
@@ -51,7 +54,7 @@ enum Reminders {
     /// (every repeat counts as one).
     static func plan(_ inputs: [ReminderInput], now: Date, limit: Int = pendingLimit) -> [ReminderPlan] {
         var all: [ReminderPlan] = []
-        for e in inputs {
+        for e in inputs where e.isTimed {   // Anytime events never remind
             let body = body(start: e.start, location: e.location)
             for (i, fire) in fireDates(start: e.start, reminder: e.reminder, repeatCount: e.repeatCount).enumerated()
             where fire > now {

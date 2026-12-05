@@ -22,6 +22,11 @@ enum Fmt {
         "\(shortDate.string(from: e.start)) · \(time.string(from: e.start))"
     }
 
+    /// Anytime card first line: `No date yet` or `Fri 11 Dec · No time`.
+    static func anytimeLine<E: Schedulable>(_ e: E) -> String {
+        e.hasDate ? "\(shortDate.string(from: e.start)) · No time" : "No date yet"
+    }
+
     private static let dayMonth = make("d MMM")
     private static let dayMonthYear = make("d MMM yyyy")
 

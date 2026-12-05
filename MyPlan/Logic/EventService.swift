@@ -4,7 +4,12 @@ import SwiftData
 /// Editable copy of an event, used by the form.
 struct EventDraft: Equatable {
     var title: String = ""
+    /// Date and time of the start. Without a time it is the start of the day; ignored without a date.
     var start: Date
+    var hasDate: Bool = true
+    var hasTime: Bool = true
+    /// What the user chose. While the date or time is missing the form shows None and greys the rows,
+    /// but these stay, so choosing a date and time again brings them back.
     var reminder: ReminderOption
     var repeatCount: Int = 1
     var tagId: UUID?
@@ -19,8 +24,11 @@ struct EventDraft: Equatable {
     init(_ e: Event) {
         title = e.title
         start = e.start
-        reminder = e.reminder
-        repeatCount = min(max(e.repeatCount, 1), Reminders.maxRepeat)
+        hasDate = e.hasDate
+        hasTime = e.hasDate && e.hasTime
+        // An Anytime event stores no reminder; offer the defaults when it gets a date and time.
+        reminder = (e.hasDate && e.hasTime) ? e.reminder : .oneHour
+        repeatCount = (e.hasDate && e.hasTime) ? min(max(e.repeatCount, 1), Reminders.maxRepeat) : 1
         tagId = e.tagId
         location = e.location
         notes = e.notes
@@ -28,18 +36,32 @@ struct EventDraft: Equatable {
 
     var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// Both date and time are set: reminders are possible.
+    var isTimed: Bool { hasDate && hasTime }
+
     /// New event on `day`: next whole hour, 1 hour before, once, no tag.
     static func new(on day: Date, now: Date, calendar cal: Calendar = DateLogic.calendar) -> EventDraft {
         EventDraft(start: DateLogic.newEventStart(on: day, now: now, calendar: cal))
     }
 
-    /// Trimmed text and a valid repeat count.
-    func normalized() -> EventDraft {
+    /// What gets stored: trimmed text, a valid repeat count, the start matching date / time,
+    /// and no reminder for Anytime events.
+    func normalized(calendar cal: Calendar = DateLogic.calendar) -> EventDraft {
         var d = self
         d.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         d.location = location.trimmingCharacters(in: .whitespacesAndNewlines)
         d.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         d.repeatCount = min(max(repeatCount, 1), Reminders.maxRepeat)
+        if !hasDate {
+            d.hasTime = false
+            d.start = Event.noDateStart
+        } else if !hasTime {
+            d.start = cal.startOfDay(for: start)
+        }
+        if !d.isTimed {
+            d.reminder = .none
+            d.repeatCount = 1
+        }
         return d
     }
 }
@@ -48,7 +70,8 @@ enum EventService {
     @discardableResult
     static func create(_ draft: EventDraft, in context: ModelContext) -> Event {
         let d = draft.normalized()
-        let event = Event(title: d.title, start: d.start, reminder: d.reminder, repeatCount: d.repeatCount,
+        let event = Event(title: d.title, start: d.start, hasDate: d.hasDate, hasTime: d.hasTime,
+                          reminder: d.reminder, repeatCount: d.repeatCount,
                           tagId: d.tagId, location: d.location, notes: d.notes)
         context.insert(event)
         try? context.save()
@@ -59,6 +82,8 @@ enum EventService {
         let d = draft.normalized()
         event.title = d.title
         event.start = d.start
+        event.hasDate = d.hasDate
+        event.hasTime = d.hasTime
         event.end = d.start
         event.allDay = false
         event.reminder = d.reminder

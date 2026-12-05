@@ -3,6 +3,9 @@ import XCTest
 
 private struct Slot: Schedulable {
     var start: Date
+    var hasDate: Bool = true
+    var hasTime: Bool = true
+    var createdAt: Date = Date(timeIntervalSince1970: 0)
 }
 
 final class DateLogicTests: XCTestCase {
@@ -54,13 +57,51 @@ final class DateLogicTests: XCTestCase {
         XCTAssertTrue(DateLogic.isUpcoming(Slot(start: d(2026, 12, 4, 9, 41)), now: d(2026, 12, 4, 9, 0)))
     }
 
-    func testHeroIsAlwaysTheNextEvent() {
-        let first = Slot(start: d(2026, 12, 4, 12))
-        let second = Slot(start: d(2026, 12, 5, 9))
-        let r = DateLogic.splitHero(upcoming: [first, second])
-        XCTAssertEqual(r.hero?.start, first.start)
-        XCTAssertEqual(r.rest.map(\.start), [second.start])
-        XCTAssertNil(DateLogic.splitHero(upcoming: [Slot]()).hero)
+    func testAnytimeEventsAreNeverUpcomingOrPast() {
+        let now = d(2026, 12, 4, 9, 42)
+        let noDate = Slot(start: Date(timeIntervalSince1970: 0), hasDate: false, hasTime: false, createdAt: Date(timeIntervalSince1970: 5))
+        let dateOnlyPast = Slot(start: d(2026, 11, 1), hasTime: false, createdAt: Date(timeIntervalSince1970: 3))
+        let dateOnlyFuture = Slot(start: d(2026, 12, 20), hasTime: false, createdAt: Date(timeIntervalSince1970: 9))
+        let timed = Slot(start: d(2026, 12, 4, 12))
+        let past = Slot(start: d(2026, 12, 4, 8))
+        let parts = DateLogic.partition([noDate, dateOnlyFuture, timed, dateOnlyPast, past], now: now)
+        XCTAssertEqual(parts.upcoming.map(\.start), [timed.start])
+        XCTAssertEqual(parts.past.map(\.start), [past.start])
+        // Oldest created first; a date in the past does not move them anywhere.
+        XCTAssertEqual(parts.anytime.map(\.createdAt), [dateOnlyPast.createdAt, noDate.createdAt, dateOnlyFuture.createdAt])
+        XCTAssertFalse(DateLogic.isUpcoming(dateOnlyFuture, now: now))
+        XCTAssertTrue(noDate.isTimed == false && timed.isTimed)
+        // Still Anytime a year later.
+        XCTAssertEqual(DateLogic.partition([dateOnlyPast, noDate], now: d(2027, 12, 1)).anytime.count, 2)
+    }
+
+    func testSameTimeGroup() {
+        let a = Slot(start: d(2026, 12, 4, 12), createdAt: Date(timeIntervalSince1970: 1))
+        let b = Slot(start: d(2026, 12, 4, 12), createdAt: Date(timeIntervalSince1970: 2))
+        let c = Slot(start: d(2026, 12, 4, 12), createdAt: Date(timeIntervalSince1970: 3))
+        let nextMinute = Slot(start: d(2026, 12, 4, 12, 1))
+        let later = Slot(start: d(2026, 12, 5, 9))
+        let now = d(2026, 12, 4, 9, 42)
+        // Sorted by start, then creation order.
+        let parts = DateLogic.partition([later, c, nextMinute, a, b], now: now)
+        XCTAssertEqual(parts.upcoming.map(\.createdAt), [a, b, c].map(\.createdAt) + [nextMinute.createdAt, later.createdAt])
+        let g = DateLogic.nextGroup(upcoming: parts.upcoming)
+        XCTAssertEqual(g.group.map(\.createdAt), [a, b, c].map(\.createdAt))
+        XCTAssertEqual(g.rest.map(\.start), [nextMinute.start, later.start])
+        // Seconds inside the same minute still group; a single event is a group of one.
+        let sec = Slot(start: d(2026, 12, 4, 12).addingTimeInterval(30))
+        XCTAssertEqual(DateLogic.nextGroup(upcoming: [a, sec]).group.count, 2)
+        XCTAssertEqual(DateLogic.nextGroup(upcoming: [nextMinute, later]).group.count, 1)
+        XCTAssertTrue(DateLogic.nextGroup(upcoming: [Slot]()).group.isEmpty)
+    }
+
+    func testAnytimeLinesAndMonthPresence() {
+        let dateOnly = Slot(start: d(2026, 12, 11), hasTime: false)
+        let noDate = Slot(start: Date(timeIntervalSince1970: 0), hasDate: false, hasTime: false)
+        XCTAssertEqual(Fmt.anytimeLine(dateOnly), "Fri 11 Dec · No time")
+        XCTAssertEqual(Fmt.anytimeLine(noDate), "No date yet")
+        XCTAssertTrue(DateLogic.occurs(dateOnly, on: d(2026, 12, 11, 15), calendar: cal))
+        XCTAssertFalse(DateLogic.occurs(noDate, on: d(1970, 1, 1), calendar: cal))
     }
 
     func testRelativeText() {
@@ -133,9 +174,18 @@ final class DateLogicTests: XCTestCase {
         let plan = Reminders.plan([e], now: now)
         XCTAssertEqual(plan.map(\.fireDate), [d(2026, 12, 4, 9, 45), d(2026, 12, 4, 9, 50)])
         XCTAssertEqual(plan.map(\.id), ["\(e.id.uuidString)#2", "\(e.id.uuidString)#3"])
-        // Everything passed, or no reminder: nothing scheduled.
         XCTAssertTrue(Reminders.plan([input(d(2026, 12, 4, 10), .thirtyMinutes)], now: now).isEmpty)
         XCTAssertTrue(Reminders.plan([input(d(2026, 12, 5, 10), .none, repeats: 4)], now: now).isEmpty)
+    }
+
+    func testAnytimeEventsNeverRemind() {
+        let now = d(2026, 12, 4, 9, 42)
+        let id = UUID()
+        let dateOnly = ReminderInput(id: id, title: "g", start: d(2026, 12, 11), hasTime: false,
+                                     reminder: .oneHour, repeatCount: 3, location: "")
+        let noDate = ReminderInput(id: UUID(), title: "p", start: Date(timeIntervalSince1970: 0), hasDate: false, hasTime: false,
+                                   reminder: .oneHour, repeatCount: 1, location: "")
+        XCTAssertTrue(Reminders.plan([dateOnly, noDate], now: now).isEmpty)
     }
 
     func testPlanCapsAt64CountingEveryRepeat() {

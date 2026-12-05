@@ -23,6 +23,8 @@ enum SampleData {
         let location: String
         let notes: String
         let reminder: ReminderOption
+        var hasDate = true
+        var hasTime = true
     }
 
     private static let rows: [Row] = [
@@ -33,8 +35,23 @@ enum SampleData {
         Row(title: "Supplier Call", start: "2026-12-01T10:00", tags: ["Work"], location: "Online", notes: "", reminder: .thirtyMinutes),
         Row(title: "Flight to Beijing", start: "2026-12-09T15:30", tags: ["Travel"], location: "Terminal 3", notes: "Check in online one day before departure", reminder: .oneHour),
         Row(title: "Family Dinner", start: "2026-12-18T19:30", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Renew Passport", start: "2026-12-04T00:00", tags: ["Work"], location: "", notes: "Check photo requirements", reminder: .none, hasDate: false, hasTime: false),
+        Row(title: "Buy Gift for Mum", start: "2026-12-11T00:00", tags: ["Family"], location: "", notes: "Something she can wear", reminder: .none, hasTime: false),
         Row(title: "Christmas Eve Dinner", start: "2026-12-24T19:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
     ]
+
+    /// `-ShowScreen same-time`: two more events at 12:00, next to Lunch with Client (design 13).
+    static func addSameTimeEvents(to context: ModelContext) {
+        let tags = (try? context.fetch(FetchDescriptor<Tag>())) ?? []
+        func tag(_ name: String) -> UUID? { tags.first { $0.name == name }?.uid }
+        context.insert(Event(title: "Supplier Call", start: date("2026-12-04T12:00"), reminder: .thirtyMinutes,
+                             tagId: tag("Work"), location: "Online", notes: "Confirm December delivery",
+                             createdAt: Date(timeIntervalSince1970: 2_000_000)))
+        context.insert(Event(title: "Pick Up Parcel", start: date("2026-12-04T12:00"), reminder: .thirtyMinutes,
+                             tagId: tag("Important"), location: "Orchard Road",
+                             createdAt: Date(timeIntervalSince1970: 2_000_001)))
+        try? context.save()
+    }
 
     static func load(into context: ModelContext) {
         var tags: [Tag] = []
@@ -44,10 +61,11 @@ enum SampleData {
         tags.append(Tag(name: "Health", colourHex: "#8a5fe0", icon: "plus-cross", sortOrder: tags.count))
         tags.append(Tag(name: "Family", colourHex: "#1c9c8f", icon: "house", sortOrder: tags.count))
         tags.forEach { context.insert($0) }
-        for r in rows {
+        for (i, r) in rows.enumerated() {
             let id = r.tags.first.flatMap { name in tags.first { $0.name == name }?.uid }
-            context.insert(Event(title: r.title, start: date(r.start), reminder: r.reminder,
-                                 tagId: id, location: r.location, notes: r.notes))
+            context.insert(Event(title: r.title, start: date(r.start), hasDate: r.hasDate, hasTime: r.hasTime,
+                                 reminder: r.reminder, tagId: id, location: r.location, notes: r.notes,
+                                 createdAt: Date(timeIntervalSince1970: 1_000_000 + Double(i))))
         }
         try? context.save()
     }

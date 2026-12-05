@@ -159,6 +159,73 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(c.minute, 0)
     }
 
+    // MARK: 2.1.2: optional date and time
+
+    func testStoreOpensWithEventsFromBefore() throws {
+        // A 2.1.1 event has no hasDate / hasTime / createdAt of its own: it must read as a timed event.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let e = legacy("Old", start: start, end: start, allDay: false, tags: [], reminder: .oneHour)
+        try context.save()
+        Migration.run(context)
+        let stored = try XCTUnwrap(try allEvents().first)
+        XCTAssertTrue(stored.hasDate)
+        XCTAssertTrue(stored.hasTime)
+        XCTAssertEqual(stored.start, start)
+        XCTAssertEqual(stored.reminder, .oneHour)
+        XCTAssertTrue(e.isTimed)
+    }
+
+    func testUpgradeKeepsAnytimeRulesConsistent() throws {
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        let odd = legacy("Odd", start: day, end: day, allDay: false, tags: [], reminder: .oneHour)
+        odd.hasDate = false          // no date but still flagged as having a time
+        let dateOnly = legacy("Gift", start: day, end: day, allDay: false, tags: [], reminder: .thirtyMinutes)
+        dateOnly.hasTime = false     // date only: must not keep a reminder
+        try context.save()
+        Migration.run(context)
+        XCTAssertFalse(odd.hasTime)
+        XCTAssertEqual(odd.reminder, .none)
+        XCTAssertEqual(dateOnly.reminder, .none)
+        XCTAssertTrue(dateOnly.hasDate)
+        XCTAssertFalse(Migration.upgradeFrom20(odd))   // idempotent
+    }
+
+    func testSavingAnytimeEvents() throws {
+        var d = draft("Renew Passport")
+        d.reminder = .thirtyMinutes
+        d.repeatCount = 3
+        d.hasDate = false
+        let noDate = EventService.create(d, in: context)
+        XCTAssertFalse(noDate.hasDate)
+        XCTAssertFalse(noDate.hasTime)
+        XCTAssertEqual(noDate.start, Event.noDateStart)
+        XCTAssertEqual(noDate.reminder, .none)
+        XCTAssertEqual(noDate.repeatCount, 1)
+
+        // Date without time: the start is the start of that day.
+        var g = draft("Gift")
+        g.reminder = .oneHour
+        g.hasTime = false
+        let dateOnly = EventService.create(g, in: context)
+        XCTAssertTrue(dateOnly.hasDate)
+        XCTAssertFalse(dateOnly.hasTime)
+        XCTAssertEqual(dateOnly.start, DateLogic.startOfDay(g.start))
+        XCTAssertEqual(dateOnly.reminder, .none)
+
+        // Adding date and time later makes it a timed event; the chosen reminder is then kept.
+        var t = EventDraft(dateOnly)
+        XCTAssertEqual(t.reminder, .oneHour)      // defaults offered again
+        t.hasTime = true
+        t.start = g.start
+        t.reminder = .tenMinutes
+        t.repeatCount = 2
+        EventService.update(dateOnly, with: t, in: context)
+        XCTAssertTrue(dateOnly.isTimed)
+        XCTAssertEqual(dateOnly.reminder, .tenMinutes)
+        XCTAssertEqual(dateOnly.repeatCount, 2)
+        XCTAssertEqual(try allEvents().count, 2)
+    }
+
     func testTagNamesMustBeUnique() throws {
         let a = TagService.create(TagDraft(name: "Work", colourHex: "#3a6fe8", icon: "star"), in: context)
         let tags = try context.fetch(FetchDescriptor<Tag>())

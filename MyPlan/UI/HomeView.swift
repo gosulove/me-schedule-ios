@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// Home (2.0): main card plus all upcoming events.
+/// Home: next event (or same-time cards), Anytime events, then all upcoming events.
 struct HomeView: View {
     @Environment(AppState.self) private var app
     @Query(sort: \Event.start) private var events: [Event]
@@ -61,14 +61,41 @@ struct HomeView: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         let parts = DateLogic.partition(events, now: now)
-        let split = DateLogic.splitHero(upcoming: parts.upcoming)
+        let next = DateLogic.nextGroup(upcoming: parts.upcoming)
 
         ScrollView {
             VStack(spacing: 0) {
-                if let hero = split.hero {
+                if next.group.count == 1, let hero = next.group.first {
                     HeroCard(event: hero, tags: hero.resolvedTags(in: tags), now: now)
                         .padding(.horizontal, Tokens.Spacing.pageMargin)
                         .onTapGesture { app.openEdit(hero) }
+                } else if next.group.count > 1 {
+                    SameTimeSection(events: next.group, tags: tags, now: now, onOpen: { app.openEdit($0) })
+                }
+                if !parts.anytime.isEmpty {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Anytime").font(.system(size: 20, weight: .bold))
+                        Spacer()
+                        Text("\(parts.anytime.count)")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Tokens.Color.textSecondary)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 14)
+                    .padding(.bottom, 8)
+                    VStack(spacing: 12) {
+                        ForEach(parts.anytime, id: \.uid) { event in
+                            EventListCard(
+                                title: event.title,
+                                topLine: Fmt.anytimeLine(event),
+                                bottomLine: event.notes.replacingOccurrences(of: "\n", with: " "),
+                                tags: event.resolvedTags(in: tags),
+                                dashed: true,
+                                onOpen: { app.openEdit(event) }
+                            )
+                        }
+                    }
+                    .padding(.horizontal, Tokens.Spacing.pageMargin)
                 }
                 HStack(alignment: .firstTextBaseline) {
                     Text("All Upcoming").font(.system(size: 20, weight: .bold))
@@ -92,7 +119,7 @@ struct HomeView: View {
                         .padding(.top, 8)
                 } else {
                     VStack(spacing: 12) {
-                        ForEach(split.rest, id: \.uid) { event in
+                        ForEach(next.rest, id: \.uid) { event in
                             EventListCard(
                                 title: event.title,
                                 topLine: Fmt.listLine(event),

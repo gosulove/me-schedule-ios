@@ -2,6 +2,14 @@ import Foundation
 
 protocol Schedulable {
     var start: Date { get }
+    var hasDate: Bool { get }
+    var hasTime: Bool { get }
+    var createdAt: Date { get }
+}
+
+extension Schedulable {
+    /// A timed event has both a date and a time. Everything else is an Anytime event.
+    var isTimed: Bool { hasDate && hasTime }
 }
 
 /// Pure date logic. All functions take a calendar so tests can pin a time zone.
@@ -47,9 +55,9 @@ enum DateLogic {
         return (0..<(rows * 7)).map { addDays($0, to: start, calendar: cal) }
     }
 
-    /// Events belong to their start day only.
+    /// Events belong to their start day only. Events without a date are in no month.
     static func occurs<E: Schedulable>(_ e: E, on day: Date, calendar cal: Calendar = calendar) -> Bool {
-        cal.isDate(e.start, inSameDayAs: day)
+        e.hasDate && cal.isDate(e.start, inSameDayAs: day)
     }
 
     /// Start time for a new event: the next whole hour after `now`, on `day`.
@@ -62,20 +70,30 @@ enum DateLogic {
 
     // MARK: Upcoming / past (home, 2.1.1)
 
-    /// Upcoming = the start time is later than now. At the start time an event moves to Past.
-    static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool { e.start > now }
+    /// Timed and upcoming: the start time is later than now. At the start time an event moves to Past.
+    /// Anytime events are never upcoming or past.
+    static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool { e.isTimed && e.start > now }
 
-    /// Upcoming by start time (earliest first); past with the latest start first.
-    static func partition<E: Schedulable>(_ events: [E], now: Date) -> (upcoming: [E], past: [E]) {
-        let upcoming = events.filter { isUpcoming($0, now: now) }.sorted { $0.start < $1.start }
-        let past = events.filter { !isUpcoming($0, now: now) }.sorted { $0.start > $1.start }
-        return (upcoming, past)
+    /// Timed events split into upcoming (earliest first) and past (latest start first), plus the
+    /// Anytime events (oldest created first). Ties are ordered by creation time.
+    static func partition<E: Schedulable>(_ events: [E], now: Date) -> (upcoming: [E], past: [E], anytime: [E]) {
+        let timed = events.filter(\.isTimed)
+        let upcoming = timed.filter { $0.start > now }
+            .sorted { $0.start != $1.start ? $0.start < $1.start : $0.createdAt < $1.createdAt }
+        let past = timed.filter { $0.start <= now }
+            .sorted { $0.start != $1.start ? $0.start > $1.start : $0.createdAt < $1.createdAt }
+        let anytime = events.filter { !$0.isTimed }.sorted { $0.createdAt < $1.createdAt }
+        return (upcoming, past, anytime)
     }
 
-    /// Main card: the first upcoming event (`upcoming` must already be sorted); the rest go to the list.
-    static func splitHero<E: Schedulable>(upcoming: [E]) -> (hero: E?, rest: [E]) {
-        guard let first = upcoming.first else { return (nil, []) }
-        return (first, Array(upcoming.dropFirst()))
+    /// The events that share the first start time (to the minute), and the rest.
+    /// `upcoming` must already be sorted. One event in `group` = the single main card.
+    static func nextGroup<E: Schedulable>(upcoming: [E], calendar cal: Calendar = calendar) -> (group: [E], rest: [E]) {
+        guard let first = upcoming.first else { return ([], []) }
+        func minute(_ d: Date) -> Int { Int((d.timeIntervalSinceReferenceDate / 60).rounded(.down)) }
+        let m = minute(first.start)
+        let group = upcoming.filter { minute($0.start) == m }
+        return (group, Array(upcoming.dropFirst(group.count)))
     }
 
     static func dayDifference(from a: Date, to b: Date, calendar cal: Calendar = calendar) -> Int {

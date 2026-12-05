@@ -149,11 +149,11 @@ struct EventFormView: View {
         .frame(height: rowHeight)
     }
 
-    private func pill(_ text: String, active: Bool, action: @escaping () -> Void) -> some View {
+    private func pill(_ text: String, active: Bool, muted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
                 .font(.system(size: 16))
-                .foregroundStyle(active ? Color.white : Tokens.Color.textPrimary)
+                .foregroundStyle(active ? Color.white : (muted ? Color(hex: 0x8E8E93) : Tokens.Color.textPrimary))
                 .padding(.horizontal, 12)
                 .frame(height: 36)
                 .background(active ? Tokens.Color.textPrimary : Tokens.Color.fieldFill,
@@ -172,15 +172,19 @@ struct EventFormView: View {
     }
 
     private var dateCard: some View {
-        VStack(spacing: 0) {
+        // Without a date or a time there is no reminder: the rows show None and are greyed out.
+        let timed = draft.isTimed
+        return VStack(spacing: 0) {
             row(icon: "clock", title: "Starts") {
                 HStack(spacing: 8) {
-                    pill(Fmt.pickerDate(draft.start), active: picker == .date) {
+                    pill(draft.hasDate ? Fmt.pickerDate(draft.start) : "No date", active: picker == .date) {
                         picker = picker == .date ? nil : .date
                     }
-                    pill(Fmt.time.string(from: draft.start), active: picker == .time) {
+                    pill(draft.hasTime ? Fmt.time.string(from: draft.start) : "No time", active: picker == .time,
+                         muted: !draft.hasTime) {
                         picker = picker == .time ? nil : .time
                     }
+                    .disabled(!draft.hasDate)
                 }
             }
             row(icon: "bell", title: "Reminder") {
@@ -188,17 +192,19 @@ struct EventFormView: View {
                     Picker("Reminder", selection: $draft.reminder) {
                         ForEach(ReminderOption.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
-                } label: { menuLabel(draft.reminder.label) }
+                } label: { menuLabel(timed ? draft.reminder.label : ReminderOption.none.label) }
+                .disabled(!timed)
             }
+            .opacity(timed ? 1 : 0.35)
             row(icon: "repeat", title: "Repeat", divider: false) {
                 Menu {
                     Picker("Repeat", selection: $draft.repeatCount) {
                         ForEach(1...Reminders.maxRepeat, id: \.self) { Text(Fmt.repeatLabel($0)).tag($0) }
                     }
                 } label: { menuLabel(Fmt.repeatLabel(draft.repeatCount)) }
-                .disabled(draft.reminder == .none)
-                .opacity(draft.reminder == .none ? 0.35 : 1)
+                .disabled(!timed || draft.reminder == .none)
             }
+            .opacity(timed && draft.reminder != .none ? 1 : 0.35)
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
@@ -212,8 +218,8 @@ struct EventFormView: View {
         if let kind = picker {
             Group {
                 switch kind {
-                case .date: DatePanel(selected: $draft.start, onDone: { picker = nil })
-                case .time: TimePanel(selected: $draft.start, onDone: { picker = nil })
+                case .date: DatePanel(draft: $draft, onDone: { picker = nil })
+                case .time: TimePanel(draft: $draft, onDone: { picker = nil })
                 }
             }
             // Tapping anywhere outside the panel closes it and keeps the chosen values.
@@ -354,7 +360,7 @@ struct EventFormView: View {
         }
         app.select(draft.start)
         // The permission prompt appears the first time an event with a reminder is saved.
-        NotificationScheduler.sync(context, requestingPermission: draft.reminder != .none)
+        NotificationScheduler.sync(context, requestingPermission: draft.isTimed && draft.reminder != .none)
         dismiss()
     }
 }
@@ -371,16 +377,36 @@ private struct PanelCard<Content: View>: View {
     }
 }
 
-/// Month calendar (design 11). Tapping a day selects it and closes the panel.
+/// Full-width grey button at the bottom of a panel (`No date` / `No time`).
+private struct PanelNoneButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Tokens.Color.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(Tokens.Color.fieldFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 12)
+    }
+}
+
+/// Month calendar (design 11). Tapping a day selects it and closes the panel; `No date` clears it.
 private struct DatePanel: View {
-    @Binding var selected: Date
+    @Binding var draft: EventDraft
     let onDone: () -> Void
     @State private var month: Date
 
-    init(selected: Binding<Date>, onDone: @escaping () -> Void) {
-        _selected = selected
+    init(draft: Binding<EventDraft>, onDone: @escaping () -> Void) {
+        _draft = draft
         self.onDone = onDone
-        _month = State(initialValue: DateLogic.startOfMonth(containing: selected.wrappedValue))
+        // Without a date the panel opens on the current month, with nothing highlighted.
+        let shown = draft.wrappedValue.hasDate ? draft.wrappedValue.start : AppClock.now()
+        _month = State(initialValue: DateLogic.startOfMonth(containing: shown))
     }
 
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -389,7 +415,7 @@ private struct DatePanel: View {
         let cal = DateLogic.calendar
         let grid = DateLogic.monthGrid(containing: month)
         PanelCard {
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {
                 HStack {
                     Text(Fmt.monthTitle.string(from: month)).font(.system(size: 20, weight: .heavy))
                     Spacer()
@@ -408,6 +434,11 @@ private struct DatePanel: View {
                         }
                     }
                 }
+                PanelNoneButton(title: "No date") {
+                    draft.hasDate = false
+                    draft.hasTime = false
+                    onDone()
+                }
             }
         }
     }
@@ -424,10 +455,17 @@ private struct DatePanel: View {
 
     private func dayCell(_ day: Date) -> some View {
         let cal = DateLogic.calendar
-        let isSel = cal.isDate(day, inSameDayAs: selected)
+        let isSel = draft.hasDate && cal.isDate(day, inSameDayAs: draft.start)
         return Button {
-            let t = cal.dateComponents([.hour, .minute], from: selected)
-            selected = cal.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: 0, of: day) ?? day
+            // Keeps the time when there is one; otherwise the event has a date only.
+            if draft.hasDate && draft.hasTime {
+                let t = cal.dateComponents([.hour, .minute], from: draft.start)
+                draft.start = cal.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: 0, of: day) ?? day
+            } else {
+                draft.start = cal.startOfDay(for: day)
+                draft.hasTime = false
+            }
+            draft.hasDate = true
             onDone()
         } label: {
             Text(Fmt.dayNumber.string(from: day))
@@ -446,33 +484,43 @@ private struct DatePanel: View {
     }
 }
 
-/// Hour 00-23 and minute 00-55 (design 12). Hour keeps the panel open; minute closes it.
+/// Hour 00-23 and minute 00-55 (design 12). Hour keeps the panel open; minute closes it; `No time` clears.
 private struct TimePanel: View {
-    @Binding var selected: Date
+    @Binding var draft: EventDraft
     let onDone: () -> Void
 
     private let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
         let cal = DateLogic.calendar
-        let hour = cal.component(.hour, from: selected)
-        let minute = cal.component(.minute, from: selected)
+        let hour = cal.component(.hour, from: draft.start)
+        let minute = cal.component(.minute, from: draft.start)
         PanelCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Hour").font(.system(size: 15)).foregroundStyle(Tokens.Color.textSecondary)
                 LazyVGrid(columns: cols, spacing: 6) {
                     ForEach(0..<24, id: \.self) { h in
-                        cell(String(format: "%02d", h), selected: h == hour) { set(hour: h, minute: minute) }
+                        cell(String(format: "%02d", h), selected: draft.hasTime && h == hour) {
+                            set(hour: h, minute: draft.hasTime ? minute : 0)
+                        }
                     }
                 }
                 Text("Minute").font(.system(size: 15)).foregroundStyle(Tokens.Color.textSecondary).padding(.top, 8)
                 LazyVGrid(columns: cols, spacing: 6) {
                     ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { m in
-                        cell(String(format: ":%02d", m), selected: m == minute) {
-                            set(hour: hour, minute: m)
+                        cell(String(format: ":%02d", m), selected: draft.hasTime && m == minute) {
+                            // Minute first, no hour yet: use the next whole hour's hour.
+                            let h = draft.hasTime ? hour
+                                : cal.component(.hour, from: DateLogic.newEventStart(on: draft.start, now: AppClock.now()))
+                            set(hour: h, minute: m)
                             onDone()
                         }
                     }
+                }
+                PanelNoneButton(title: "No time") {
+                    draft.start = cal.startOfDay(for: draft.start)
+                    draft.hasTime = false
+                    onDone()
                 }
             }
         }
@@ -493,6 +541,7 @@ private struct TimePanel: View {
 
     private func set(hour: Int, minute: Int) {
         let cal = DateLogic.calendar
-        selected = cal.date(bySettingHour: hour, minute: minute, second: 0, of: cal.startOfDay(for: selected)) ?? selected
+        draft.start = cal.date(bySettingHour: hour, minute: minute, second: 0, of: cal.startOfDay(for: draft.start)) ?? draft.start
+        draft.hasTime = true
     }
 }

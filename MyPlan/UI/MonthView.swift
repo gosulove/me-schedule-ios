@@ -13,7 +13,9 @@ struct MonthView: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
     var body: some View {
+        // Date-only events first, then timed ones by start time.
         let dayEvents = events.filter { DateLogic.occurs($0, on: app.selectedDate) }
+            .sorted { $0.hasTime != $1.hasTime ? !$0.hasTime : ($0.start != $1.start ? $0.start < $1.start : $0.createdAt < $1.createdAt) }
         VStack(spacing: 0) {
             HStack {
                 roundButton("chevron-left", label: "Back to My Plan") { dismiss() }
@@ -146,7 +148,7 @@ struct MonthView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Fmt.time.string(from: event.start))
+                Text(event.hasTime ? Fmt.time.string(from: event.start) : "No time")
                     .font(.system(size: 16, weight: .semibold))
             }
             .padding(.horizontal, 18)

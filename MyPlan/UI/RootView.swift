@@ -124,10 +124,11 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-empty|past|new|pick-date|pick-time|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-empty|past|new|pick-date|pick-time|same-time|anytime-form|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
+        let anytime = (try? context.fetch(FetchDescriptor<Event>()))?.first { $0.title == "Renew Passport" }
         let lunch = (try? context.fetch(FetchDescriptor<Event>()))?.first { $0.title == "Lunch with Client" }
         switch args[i + 1] {
         case "month": path = [.month]
@@ -135,6 +136,8 @@ struct RootView: View {
             app.select(DateLogic.addDays(1, to: AppClock.now()))
             path = [.month]
         case "past": path = [.past]
+        case "same-time": SampleData.addSameTimeEvents(to: context)
+        case "anytime-form": if let anytime { app.openEdit(anytime) }
         case "settings", "tag": path = [.settings]
         case "new", "pick-date", "pick-time": app.openNew()
         case "edit": if let lunch { app.openEdit(lunch) }
