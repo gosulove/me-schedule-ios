@@ -51,6 +51,20 @@ enum DateLogic {
         return (0..<7).map { addDays($0, to: start, calendar: cal) }
     }
 
+    static func startOfMonth(containing d: Date, calendar cal: Calendar = calendar) -> Date {
+        cal.date(from: cal.dateComponents([.year, .month], from: d)) ?? cal.startOfDay(for: d)
+    }
+
+    /// Whole weeks (Monday first) that cover the month containing `d`; 28 to 42 days.
+    static func monthGrid(containing d: Date, calendar cal: Calendar = calendar) -> [Date] {
+        let first = startOfMonth(containing: d, calendar: cal)
+        let days = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        let start = startOfWeek(containing: first, calendar: cal)
+        let offset = cal.dateComponents([.day], from: start, to: first).day ?? 0
+        let rows = (offset + days + 6) / 7
+        return (0..<(rows * 7)).map { addDays($0, to: start, calendar: cal) }
+    }
+
     /// Does an event cover any part of the calendar day `day`?
     static func occurs(start: Date, end: Date, allDay: Bool, on day: Date, calendar cal: Calendar = calendar) -> Bool {
         let dayStart = cal.startOfDay(for: day)

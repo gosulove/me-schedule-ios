@@ -6,11 +6,13 @@ struct HomeView: View {
     @Query(sort: \Event.start) private var events: [Event]
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
 
-    var onMonth: () -> Void = {}
-    var onSettings: () -> Void = {}
-    var onAdd: () -> Void = {}
-    var onEdit: (Event) -> Void = { _ in }
-    var onDelete: (Event) -> Void = { _ in }
+    private let onMonth: () -> Void
+    private let onSettings: () -> Void
+
+    init(onMonth: @escaping () -> Void = {}, onSettings: @escaping () -> Void = {}) {
+        self.onMonth = onMonth
+        self.onSettings = onSettings
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
@@ -42,7 +44,7 @@ struct HomeView: View {
             Spacer(minLength: 8)
             HStack(spacing: 10) {
                 CircleIconButton(icon: "sliders", label: "Settings", action: onSettings)
-                CircleIconButton(icon: "plus", label: "New event", action: onAdd)
+                CircleIconButton(icon: "plus", label: "New event", action: { app.openNew() })
             }
         }
         .padding(.horizontal, Tokens.Spacing.pageMargin)
@@ -96,20 +98,20 @@ struct HomeView: View {
             VStack(spacing: Tokens.Spacing.cardGapHome) {
                 if let ring {
                     RingCard(info: ring, tags: ring.item.resolvedTags(in: tags))
-                        .onTapGesture { onEdit(ring.item) }
+                        .onTapGesture { app.openEdit(ring.item) }
                 }
                 if dayEvents.isEmpty {
-                    NoEventsCard(onAdd: onAdd)
+                    NoEventsCard(onAdd: { app.openNew() })
                 }
                 ForEach(rest, id: \.uid) { event in
                     if event.uid == largeUID {
                         LargeEventCard(event: event, tags: event.resolvedTags(in: tags),
-                                       onOpen: { onEdit(event) },
-                                       onEdit: { onEdit(event) },
-                                       onDelete: { onDelete(event) })
+                                       onOpen: { app.openEdit(event) },
+                                       onEdit: { app.openEdit(event) },
+                                       onDelete: { app.requestDelete(event) })
                     } else {
                         CompactEventCard(event: event, tags: event.resolvedTags(in: tags),
-                                         onOpen: { onEdit(event) })
+                                         onOpen: { app.openEdit(event) })
                     }
                 }
             }

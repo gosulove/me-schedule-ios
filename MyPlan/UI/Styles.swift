@@ -13,6 +13,7 @@ extension Tokens {
         static let chipFill = SwiftUI.Color(hex: 0xECECF0)
         static let timeText = SwiftUI.Color(hex: 0x3A3A40)
         static let ringNote = SwiftUI.Color(hex: 0x66666C)
+        static let dimDay = SwiftUI.Color(hex: 0x6E6E76)
     }
 
     /// Gradient for a tag colour (keyed by colour, not by tag name).

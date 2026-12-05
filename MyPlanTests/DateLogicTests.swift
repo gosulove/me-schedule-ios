@@ -63,6 +63,15 @@ final class DateLogicTests: XCTestCase {
         XCTAssertNil(DateLogic.ringInfo(events: [allDay], now: d(2026, 12, 4, 9)))
     }
 
+    func testMonthGrid() {
+        let dec = DateLogic.monthGrid(containing: d(2026, 12, 15), calendar: cal)
+        XCTAssertEqual(dec.count, 35)
+        XCTAssertEqual(dec.first, d(2026, 11, 30))
+        XCTAssertEqual(dec.last, d(2027, 1, 3))
+        XCTAssertEqual(DateLogic.monthGrid(containing: d(2027, 2, 10), calendar: cal).count, 28)
+        XCTAssertEqual(DateLogic.monthGrid(containing: d(2026, 8, 10), calendar: cal).count, 42)
+    }
+
     func testFormatting() {
         XCTAssertEqual(Fmt.left(30), "30 min left")
         XCTAssertEqual(Fmt.until(18), "in 18 min")
