@@ -146,7 +146,7 @@ struct MonthView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(event.allDay ? "All day" : Fmt.time.string(from: event.start))
+                Text(Fmt.time.string(from: event.start))
                     .font(.system(size: 16, weight: .semibold))
             }
             .padding(.horizontal, 18)

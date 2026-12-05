@@ -11,18 +11,16 @@ struct EventFormView: View {
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
 
     @State private var draft: EventDraft
-    /// Remembered when All-day is switched on, so switching it off restores a sensible time.
-    @State private var timedOffset: TimeInterval
-    @State private var timedDuration: TimeInterval
+    @State private var picker: PickerKind?
+    @State private var dateCardTop: CGFloat = 0
     @State private var deleting: Event?
     @State private var tagEditor: TagEditorTarget?
 
+    enum PickerKind { case date, time }
+
     init(target: EditorTarget) {
         self.target = target
-        let d = target.draft
-        _draft = State(initialValue: d)
-        _timedOffset = State(initialValue: d.allDay ? 9 * 3600 : d.start.timeIntervalSince(DateLogic.startOfDay(d.start)))
-        _timedDuration = State(initialValue: d.allDay ? 3600 : max(d.end.timeIntervalSince(d.start), 0))
+        _draft = State(initialValue: target.draft)
     }
 
     private var isNew: Bool { target.event == nil }
@@ -40,6 +38,9 @@ struct EventFormView: View {
                     detailsCard
                     if !isNew { deleteButton }
                 }
+                .coordinateSpace(name: "form")
+                .onPreferenceChange(DateCardTopKey.self) { dateCardTop = $0 }
+                .overlay(alignment: .topLeading) { pickerLayer }
                 .padding(.horizontal, Tokens.Spacing.pageMargin)
                 .padding(.top, 2)
                 .padding(.bottom, 30)
@@ -57,7 +58,7 @@ struct EventFormView: View {
         }
         .sheet(item: $tagEditor) { t in
             TagEditorView(target: t) { saved in
-                if !draft.tagIds.contains(saved.uid) { draft.tagIds.append(saved.uid) }
+                draft.tagId = saved.uid
             }
             .presentationBackground(Tokens.Color.background)
             .presentationCornerRadius(Tokens.Radius.sheet)
@@ -65,8 +66,13 @@ struct EventFormView: View {
         .task {
             #if DEBUG
             let args = CommandLine.arguments
-            if let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count, args[i + 1] == "delete" {
-                deleting = target.event
+            if let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count {
+                switch args[i + 1] {
+                case "delete": deleting = target.event
+                case "pick-date": picker = .date
+                case "pick-time": picker = .time
+                default: break
+                }
             }
             #endif
         }
@@ -101,12 +107,10 @@ struct EventFormView: View {
 
     // MARK: Cards
 
-    private var selectedTags: [Tag] {
-        draft.tagIds.compactMap { id in tags.first { $0.uid == id } }
-    }
+    private var selectedTag: Tag? { draft.tagId.flatMap { id in tags.first { $0.uid == id } } }
 
     private var titleCard: some View {
-        let first = selectedTags.first
+        let first = selectedTag
         return HStack(spacing: 20) {
             ZStack {
                 Circle().fill(first.map { Color(hexString: $0.colourHex).opacity(Tokens.LargeIcon.backdropAlpha) }
@@ -148,82 +152,93 @@ struct EventFormView: View {
         .frame(height: rowHeight)
     }
 
-    private var startBinding: Binding<Date> {
-        Binding(
-            get: { draft.start },
-            set: { new in
-                let delta = new.timeIntervalSince(draft.start)
-                draft.start = new
-                draft.end = draft.end.addingTimeInterval(delta)
-            }
-        )
+    private func pill(_ text: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 16))
+                .foregroundStyle(active ? Color.white : Tokens.Color.textPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(active ? Tokens.Color.textPrimary : Tokens.Color.fieldFill,
+                            in: RoundedRectangle(cornerRadius: Tokens.Radius.field, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
-    private var allDayBinding: Binding<Bool> {
-        Binding(
-            get: { draft.allDay },
-            set: { on in
-                let cal = DateLogic.calendar
-                if on {
-                    timedOffset = draft.start.timeIntervalSince(cal.startOfDay(for: draft.start))
-                    timedDuration = max(draft.end.timeIntervalSince(draft.start), 0)
-                    draft.start = cal.startOfDay(for: draft.start)
-                    draft.end = max(cal.startOfDay(for: draft.end), draft.start)
-                } else {
-                    let day = cal.startOfDay(for: draft.start)
-                    let endDay = cal.startOfDay(for: draft.end)
-                    draft.start = day.addingTimeInterval(timedOffset)
-                    if endDay == day {
-                        draft.end = draft.start.addingTimeInterval(timedDuration)
-                    } else {
-                        let endOffset = (timedOffset + timedDuration).truncatingRemainder(dividingBy: 86_400)
-                        draft.end = max(endDay.addingTimeInterval(endOffset), draft.start)
-                    }
-                }
-                draft.allDay = on
-            }
-        )
+    private func menuLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 16))
+            .foregroundStyle(Tokens.Color.textPrimary)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Tokens.Color.fieldFill, in: RoundedRectangle(cornerRadius: Tokens.Radius.field, style: .continuous))
     }
 
     private var dateCard: some View {
-        let components: DatePickerComponents = draft.allDay ? [.date] : [.date, .hourAndMinute]
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             row(icon: "clock", title: "Starts") {
-                DatePicker("Starts", selection: startBinding, displayedComponents: components)
-                    .labelsHidden().datePickerStyle(.compact)
+                HStack(spacing: 8) {
+                    pill(Fmt.pickerDate(draft.start), active: picker == .date) {
+                        picker = picker == .date ? nil : .date
+                    }
+                    pill(Fmt.time.string(from: draft.start), active: picker == .time) {
+                        picker = picker == .time ? nil : .time
+                    }
+                }
             }
-            row(icon: "hourglass", title: "Ends") {
-                DatePicker("Ends", selection: $draft.end, in: draft.start..., displayedComponents: components)
-                    .labelsHidden().datePickerStyle(.compact)
-            }
-            row(icon: nil, title: "All-day") {
-                Toggle("All-day", isOn: allDayBinding).labelsHidden().tint(Tokens.Color.switchOn)
-            }
-            row(icon: "bell", title: "Reminder", divider: false) {
+            row(icon: "bell", title: "Reminder") {
                 Menu {
                     Picker("Reminder", selection: $draft.reminder) {
                         ForEach(ReminderOption.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
-                } label: {
-                    Text(draft.reminder.label)
-                        .font(.system(size: 16))
-                        .foregroundStyle(Tokens.Color.textPrimary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .background(Tokens.Color.fieldFill, in: RoundedRectangle(cornerRadius: Tokens.Radius.field, style: .continuous))
-                }
+                } label: { menuLabel(draft.reminder.label) }
+            }
+            row(icon: "repeat", title: "Repeat", divider: false) {
+                Menu {
+                    Picker("Repeat", selection: $draft.repeatCount) {
+                        ForEach(1...Reminders.maxRepeat, id: \.self) { Text(Fmt.repeatLabel($0)).tag($0) }
+                    }
+                } label: { menuLabel(Fmt.repeatLabel(draft.repeatCount)) }
+                .disabled(draft.reminder == .none)
+                .opacity(draft.reminder == .none ? 0.35 : 1)
             }
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
         .cardStyle()
+        .background(GeometryReader { g in
+            Color.clear.preference(key: DateCardTopKey.self, value: g.frame(in: .named("form")).minY)
+        })
+    }
+
+    /// Dismiss layer plus the floating date / time panel (designs 11, 12).
+    @ViewBuilder private var pickerLayer: some View {
+        if let kind = picker {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                Group {
+                    switch kind {
+                    case .date: DatePanel(selected: $draft.start, onDone: { picker = nil })
+                    case .time: TimePanel(selected: $draft.start, onDone: { picker = nil })
+                    }
+                }
+                .padding(.top, dateCardTop + 4 + rowHeight + 4)
+            }
+            // Tapping anywhere outside the panel closes it and keeps the chosen values.
+            .background {
+                Color.black.opacity(0.001)
+                    .padding(-2000)
+                    .onTapGesture { picker = nil }
+            }
+            .transition(.opacity)
+        }
     }
 
     private func tagButton(_ tag: Tag) -> some View {
-        let selected = draft.tagIds.contains(tag.uid)
+        let selected = draft.tagId == tag.uid
         return Button {
-            if let i = draft.tagIds.firstIndex(of: tag.uid) { draft.tagIds.remove(at: i) }
-            else { draft.tagIds.append(tag.uid) }
+            // One tag at most: another tag replaces it, the selected one clears it.
+            draft.tagId = selected ? nil : tag.uid
         } label: {
             HStack(spacing: 10) {
                 IconImage(name: tag.icon, size: 22, tint: selected ? .white : Tokens.Color.textPrimary)
@@ -346,7 +361,150 @@ struct EventFormView: View {
         }
         app.select(draft.start)
         // The permission prompt appears the first time an event with a reminder is saved.
-        NotificationScheduler.sync(context, requestingPermission: draft.reminder != .none && AppSettings.notificationsEnabled)
+        NotificationScheduler.sync(context, requestingPermission: draft.reminder != .none)
         dismiss()
+    }
+}
+
+private struct DateCardTopKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Floating card shared by both panels.
+private struct PanelCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity)
+            .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous))
+            .shadow(color: Color(red: 40 / 255, green: 35 / 255, blue: 70 / 255).opacity(0.18), radius: 25, x: 0, y: 16)
+    }
+}
+
+/// Month calendar (design 11). Tapping a day selects it and closes the panel.
+private struct DatePanel: View {
+    @Binding var selected: Date
+    let onDone: () -> Void
+    @State private var month: Date
+
+    init(selected: Binding<Date>, onDone: @escaping () -> Void) {
+        _selected = selected
+        self.onDone = onDone
+        _month = State(initialValue: DateLogic.startOfMonth(containing: selected.wrappedValue))
+    }
+
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+
+    var body: some View {
+        let cal = DateLogic.calendar
+        let grid = DateLogic.monthGrid(containing: month)
+        PanelCard {
+            VStack(spacing: 6) {
+                HStack {
+                    Text(Fmt.monthTitle.string(from: month)).font(.system(size: 20, weight: .heavy))
+                    Spacer()
+                    arrow("chevron.left", label: "Previous month") { shift(-1) }
+                    arrow("chevron.right", label: "Next month") { shift(1) }
+                }
+                LazyVGrid(columns: cols, spacing: 0) {
+                    ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
+                        Text(d).font(.system(size: 15)).foregroundStyle(Tokens.Color.textSecondary).frame(height: 30)
+                    }
+                    ForEach(grid, id: \.self) { day in
+                        if cal.isDate(day, equalTo: month, toGranularity: .month) {
+                            dayCell(day)
+                        } else {
+                            Color.clear.frame(height: 38)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func arrow(_ name: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Tokens.Color.textPrimary)
+                .frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func dayCell(_ day: Date) -> some View {
+        let cal = DateLogic.calendar
+        let isSel = cal.isDate(day, inSameDayAs: selected)
+        return Button {
+            let t = cal.dateComponents([.hour, .minute], from: selected)
+            selected = cal.date(bySettingHour: t.hour ?? 0, minute: t.minute ?? 0, second: 0, of: day) ?? day
+            onDone()
+        } label: {
+            Text(Fmt.dayNumber.string(from: day))
+                .font(.system(size: 18, weight: isSel ? .bold : .regular))
+                .foregroundStyle(isSel ? Color.white : Tokens.Color.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 38)
+                .background(isSel ? Tokens.Color.textPrimary : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func shift(_ n: Int) {
+        month = DateLogic.calendar.date(byAdding: .month, value: n, to: month) ?? month
+    }
+}
+
+/// Hour 00-23 and minute 00-55 (design 12). Hour keeps the panel open; minute closes it.
+private struct TimePanel: View {
+    @Binding var selected: Date
+    let onDone: () -> Void
+
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
+
+    var body: some View {
+        let cal = DateLogic.calendar
+        let hour = cal.component(.hour, from: selected)
+        let minute = cal.component(.minute, from: selected)
+        PanelCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Hour").font(.system(size: 15)).foregroundStyle(Tokens.Color.textSecondary)
+                LazyVGrid(columns: cols, spacing: 6) {
+                    ForEach(0..<24, id: \.self) { h in
+                        cell(String(format: "%02d", h), selected: h == hour) { set(hour: h, minute: minute) }
+                    }
+                }
+                Text("Minute").font(.system(size: 15)).foregroundStyle(Tokens.Color.textSecondary).padding(.top, 8)
+                LazyVGrid(columns: cols, spacing: 6) {
+                    ForEach(Array(stride(from: 0, to: 60, by: 5)), id: \.self) { m in
+                        cell(String(format: ":%02d", m), selected: m == minute) {
+                            set(hour: hour, minute: m)
+                            onDone()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func cell(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 18, weight: selected ? .bold : .regular))
+                .foregroundStyle(selected ? Color.white : Tokens.Color.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+                .background(selected ? Tokens.Color.textPrimary : Tokens.Aux.chipFill,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func set(hour: Int, minute: Int) {
+        let cal = DateLogic.calendar
+        selected = cal.date(bySettingHour: hour, minute: minute, second: 0, of: cal.startOfDay(for: selected)) ?? selected
     }
 }

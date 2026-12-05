@@ -2,9 +2,22 @@ import Foundation
 import SwiftData
 import UserNotifications
 
-/// Shows reminders as banners while the app is open.
+/// Shows reminders as banners while the app is open, and sends a tapped notification to Home.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
+
+    /// Set by RootView. A tap that arrives before it is set (cold start) is kept and delivered then.
+    @MainActor var onOpen: (() -> Void)? {
+        didSet { if pendingOpen, let onOpen { pendingOpen = false; onOpen() } }
+    }
+    @MainActor private var pendingOpen = false
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        await MainActor.run {
+            if let onOpen { onOpen() } else { pendingOpen = true }
+        }
+    }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
@@ -41,7 +54,6 @@ enum NotificationScheduler {
     private static func rebuild(_ context: ModelContext) async {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
-        guard AppSettings.notificationsEnabled else { return }
         let events = (try? context.fetch(FetchDescriptor<Event>())) ?? []
         let plans = Reminders.plan(events.map(ReminderInput.init), now: Date())
         for plan in plans {

@@ -123,6 +123,7 @@ enum AppIcon: String, CaseIterable {
     case plane = "plane"
     case plusCross = "plus-cross"
     case plus = "plus"
+    case `repeat` = "repeat"
     case sliders = "sliders"
     case star = "star"
 

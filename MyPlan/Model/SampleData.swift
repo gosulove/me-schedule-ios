@@ -18,7 +18,7 @@ enum SampleData {
     static let now = date("2026-12-04T09:42")
 
     private struct Row {
-        let title, start, end: String
+        let title, start: String
         let tags: [String]
         let location: String
         let notes: String
@@ -26,14 +26,14 @@ enum SampleData {
     }
 
     private static let rows: [Row] = [
-        Row(title: "Team Sync", start: "2026-12-04T09:00", end: "2026-12-04T10:12", tags: ["Work", "Important"], location: "Meeting Room 3A", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Lunch with Client", start: "2026-12-04T12:00", end: "2026-12-04T13:30", tags: ["Dining"], location: "Din Tai Fung, Taikoo Li", notes: "Table booked for two", reminder: .thirtyMinutes),
-        Row(title: "Dentist Visit", start: "2026-12-04T15:30", end: "2026-12-04T16:30", tags: ["Health"], location: "Orchard Road", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Family Dinner", start: "2026-12-04T19:30", end: "2026-12-04T21:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Supplier Call", start: "2026-12-01T10:00", end: "2026-12-01T11:00", tags: ["Work"], location: "Online", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Flight to Beijing", start: "2026-12-09T15:30", end: "2026-12-09T21:30", tags: ["Travel"], location: "Terminal 3", notes: "", reminder: .oneHour),
-        Row(title: "Family Dinner", start: "2026-12-18T19:30", end: "2026-12-18T21:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
-        Row(title: "Christmas Eve Dinner", start: "2026-12-24T19:00", end: "2026-12-24T22:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Team Sync", start: "2026-12-04T09:00", tags: ["Work"], location: "Meeting Room 3A", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Lunch with Client", start: "2026-12-04T12:00", tags: ["Dining"], location: "Din Tai Fung, Taikoo Li", notes: "Table booked for two", reminder: .thirtyMinutes),
+        Row(title: "Dentist Visit", start: "2026-12-04T15:30", tags: ["Health"], location: "Orchard Road", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Family Dinner", start: "2026-12-04T19:30", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Supplier Call", start: "2026-12-01T10:00", tags: ["Work"], location: "Online", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Flight to Beijing", start: "2026-12-09T15:30", tags: ["Travel"], location: "Terminal 3", notes: "", reminder: .oneHour),
+        Row(title: "Family Dinner", start: "2026-12-18T19:30", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
+        Row(title: "Christmas Eve Dinner", start: "2026-12-24T19:00", tags: ["Family"], location: "Home", notes: "", reminder: .thirtyMinutes),
     ]
 
     static func load(into context: ModelContext) {
@@ -45,9 +45,9 @@ enum SampleData {
         tags.append(Tag(name: "Family", colourHex: "#1c9c8f", icon: "house", sortOrder: tags.count))
         tags.forEach { context.insert($0) }
         for r in rows {
-            let ids = r.tags.compactMap { name in tags.first { $0.name == name }?.uid }
-            context.insert(Event(title: r.title, start: date(r.start), end: date(r.end), reminder: r.reminder,
-                                 tagIds: ids, location: r.location, notes: r.notes))
+            let id = r.tags.first.flatMap { name in tags.first { $0.name == name }?.uid }
+            context.insert(Event(title: r.title, start: date(r.start), reminder: r.reminder,
+                                 tagId: id, location: r.location, notes: r.notes))
         }
         try? context.save()
     }

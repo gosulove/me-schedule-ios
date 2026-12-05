@@ -3,8 +3,6 @@ import XCTest
 
 private struct Slot: Schedulable {
     var start: Date
-    var end: Date
-    var allDay: Bool = false
 }
 
 final class DateLogicTests: XCTestCase {
@@ -25,16 +23,10 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(DateLogic.startOfWeek(containing: d(2026, 11, 30), calendar: cal), d(2026, 11, 30))
     }
 
-    func testOccursOnDay() {
-        let night = Slot(start: d(2026, 12, 4, 22), end: d(2026, 12, 5, 1))
+    func testEventBelongsToStartDayOnly() {
+        let night = Slot(start: d(2026, 12, 4, 23, 30))
         XCTAssertTrue(DateLogic.occurs(night, on: d(2026, 12, 4), calendar: cal))
-        XCTAssertTrue(DateLogic.occurs(night, on: d(2026, 12, 5), calendar: cal))
-        XCTAssertFalse(DateLogic.occurs(night, on: d(2026, 12, 6), calendar: cal))
-        let endsAtMidnight = Slot(start: d(2026, 12, 4, 22), end: d(2026, 12, 5))
-        XCTAssertFalse(DateLogic.occurs(endsAtMidnight, on: d(2026, 12, 5), calendar: cal))
-        let multiDay = Slot(start: d(2026, 12, 4), end: d(2026, 12, 6), allDay: true)
-        XCTAssertTrue(DateLogic.occurs(multiDay, on: d(2026, 12, 6, 15), calendar: cal))
-        XCTAssertFalse(DateLogic.occurs(multiDay, on: d(2026, 12, 7), calendar: cal))
+        XCTAssertFalse(DateLogic.occurs(night, on: d(2026, 12, 5), calendar: cal))
     }
 
     func testNewEventStartIsNextWholeHour() {
@@ -43,75 +35,64 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(DateLogic.newEventStart(on: d(2026, 12, 9), now: d(2026, 12, 4, 9, 42), calendar: cal), d(2026, 12, 9, 10))
     }
 
-    // MARK: Upcoming / past, hero, relative text (home 2.0)
-
-    private func slot(_ start: Date, _ end: Date, allDay: Bool = false) -> Slot {
-        Slot(start: start, end: end, allDay: allDay)
-    }
+    // MARK: Past rule (2.1): start + 1 hour
 
     func testUpcomingAndPastSplit() {
         let now = d(2026, 12, 4, 9, 42)
-        let ended = slot(d(2026, 12, 4, 7), d(2026, 12, 4, 8))
-        let live = slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12))
-        let later = slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13, 30))
-        let allDayToday = slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)
-        let allDayYesterday = slot(d(2026, 12, 3), d(2026, 12, 3), allDay: true)
-        let longAgo = slot(d(2026, 12, 1, 10), d(2026, 12, 1, 11))
-        let parts = DateLogic.partition([later, longAgo, allDayYesterday, live, allDayToday, ended], now: now, calendar: cal)
-        // Earliest start first; the all-day event of today stays upcoming until the day ends.
-        XCTAssertEqual(parts.upcoming.map(\.start), [allDayToday.start, live.start, later.start])
-        // Most recently finished first.
-        XCTAssertEqual(parts.past.map(\.start), [ended.start, allDayYesterday.start, longAgo.start])
-        // At the exact end time an event is already past.
-        XCTAssertFalse(DateLogic.isUpcoming(live, now: live.end, calendar: cal))
-        // Multi-day events appear once.
-        let trip = slot(d(2026, 12, 3, 20), d(2026, 12, 6, 8))
-        XCTAssertEqual(DateLogic.partition([trip], now: now, calendar: cal).upcoming.count, 1)
+        let justPast = Slot(start: d(2026, 12, 4, 8, 42))      // exactly 1 hour ago -> past
+        let live = Slot(start: d(2026, 12, 4, 8, 43))          // 59 min ago -> still upcoming (live)
+        let later = Slot(start: d(2026, 12, 4, 12))
+        let longAgo = Slot(start: d(2026, 12, 1, 10))
+        let allDayLegacy = Slot(start: d(2026, 12, 3, 9))
+        let parts = DateLogic.partition([later, longAgo, live, justPast, allDayLegacy], now: now)
+        XCTAssertEqual(parts.upcoming.map(\.start), [live.start, later.start])
+        // Latest start first.
+        XCTAssertEqual(parts.past.map(\.start), [justPast.start, allDayLegacy.start, longAgo.start])
+        XCTAssertTrue(DateLogic.isUpcoming(live, now: now))
+        XCTAssertFalse(DateLogic.isUpcoming(justPast, now: now))
+        XCTAssertTrue(DateLogic.isLive(live, now: now))
+        XCTAssertFalse(DateLogic.isLive(later, now: now))
+        // Starting right now is live; the moment it turns an hour old it is past.
+        XCTAssertTrue(DateLogic.isLive(Slot(start: now), now: now))
+        XCTAssertFalse(DateLogic.isUpcoming(Slot(start: now), now: now.addingTimeInterval(3600)))
     }
 
     func testHeroSelection() {
         let now = d(2026, 12, 4, 9, 42)
-        let allDay = slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)
-        let live1 = slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10))
-        let live2 = slot(d(2026, 12, 4, 9, 30), d(2026, 12, 4, 11))
-        let later = slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13))
-        // Live event with the earliest start wins; all-day events are never "live".
-        let a = DateLogic.splitHero(upcoming: [allDay, live1, live2, later], now: now)
+        let live1 = Slot(start: d(2026, 12, 4, 9))
+        let live2 = Slot(start: d(2026, 12, 4, 9, 30))
+        let later = Slot(start: d(2026, 12, 4, 12))
+        let a = DateLogic.splitHero(upcoming: [live1, live2, later], now: now)
         XCTAssertEqual(a.hero?.start, live1.start)
-        XCTAssertEqual(a.rest.map(\.start), [allDay.start, live2.start, later.start])
-        // Nothing live: the first upcoming event.
-        let b = DateLogic.splitHero(upcoming: [later, slot(d(2026, 12, 5, 9), d(2026, 12, 5, 10))], now: now)
+        XCTAssertEqual(a.rest.map(\.start), [live2.start, later.start])
+        let b = DateLogic.splitHero(upcoming: [later, Slot(start: d(2026, 12, 5, 9))], now: now)
         XCTAssertEqual(b.hero?.start, later.start)
-        XCTAssertEqual(b.rest.count, 1)
         XCTAssertNil(DateLogic.splitHero(upcoming: [Slot](), now: now).hero)
     }
 
     func testRelativeText() {
         let now = d(2026, 12, 4, 9, 42)
         func rel(_ s: Slot) -> String { DateLogic.relativeText(s, now: now, calendar: cal) }
-        XCTAssertEqual(rel(slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12))), "30 min left")
-        XCTAssertEqual(rel(slot(d(2026, 12, 4, 10), d(2026, 12, 4, 11))), "in 18 min")
-        XCTAssertEqual(rel(slot(d(2026, 12, 4, 12), d(2026, 12, 4, 13, 30))), "in 2 h 18 min")
-        XCTAssertEqual(rel(slot(d(2026, 12, 4, 11, 42), d(2026, 12, 4, 13))), "in 2 h")
-        XCTAssertEqual(rel(slot(d(2026, 12, 5, 8), d(2026, 12, 5, 9))), "Tomorrow")
-        XCTAssertEqual(rel(slot(d(2026, 12, 9, 15, 30), d(2026, 12, 9, 21, 30))), "in 5 days")
-        XCTAssertEqual(rel(slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true)), "Today")
-        XCTAssertEqual(rel(slot(d(2026, 12, 5), d(2026, 12, 5), allDay: true)), "Tomorrow")
-        XCTAssertEqual(rel(slot(d(2026, 12, 7), d(2026, 12, 7), allDay: true)), "in 3 days")
-        // An all-day event that started earlier and is still running counts as today.
-        XCTAssertEqual(rel(slot(d(2026, 12, 3), d(2026, 12, 5), allDay: true)), "Today")
+        XCTAssertEqual(rel(Slot(start: now)), "Just now")
+        XCTAssertEqual(rel(Slot(start: now.addingTimeInterval(-59))), "Just now")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 9))), "42 min ago")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 8, 43))), "59 min ago")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 10))), "in 18 min")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 12))), "in 2 h 18 min")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 4, 11, 42))), "in 2 h")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 5, 8))), "Tomorrow")
+        XCTAssertEqual(rel(Slot(start: d(2026, 12, 9, 15, 30))), "in 5 days")
     }
 
     func testPastTextAndHeroLine() {
         let now = d(2026, 12, 4, 9, 42)
         func past(_ s: Slot) -> String { DateLogic.pastText(s, now: now, calendar: cal) }
-        XCTAssertEqual(past(slot(d(2026, 12, 4, 7), d(2026, 12, 4, 8))), "Today")
-        XCTAssertEqual(past(slot(d(2026, 12, 3, 20), d(2026, 12, 3, 21))), "Yesterday")
-        XCTAssertEqual(past(slot(d(2026, 12, 1, 10), d(2026, 12, 1, 11))), "3 days ago")
-        XCTAssertEqual(past(slot(d(2026, 12, 3), d(2026, 12, 3), allDay: true)), "Yesterday")
-        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 4, 9), d(2026, 12, 4, 10, 12)), now: now, calendar: cal), "Today · 09:00 - 10:12")
-        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 5, 9), d(2026, 12, 5, 10)), now: now, calendar: cal), "Tomorrow · 09:00 - 10:00")
-        XCTAssertEqual(DateLogic.heroDateLine(slot(d(2026, 12, 4), d(2026, 12, 4), allDay: true), now: now, calendar: cal), "Today · All day")
+        XCTAssertEqual(past(Slot(start: d(2026, 12, 4, 7))), "Today")
+        XCTAssertEqual(past(Slot(start: d(2026, 12, 3, 20))), "Yesterday")
+        XCTAssertEqual(past(Slot(start: d(2026, 12, 1, 10))), "3 days ago")
+        XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 4, 9)), now: now, calendar: cal), "Today · 09:00")
+        XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 5, 9)), now: now, calendar: cal), "Tomorrow · 09:00")
+        XCTAssertEqual(DateLogic.heroDateLine(Slot(start: d(2026, 12, 8, 9)), now: now, calendar: cal), "Tuesday, 8 December · 09:00")
     }
 
     func testMonthGrid() {
@@ -124,46 +105,66 @@ final class DateLogicTests: XCTestCase {
     }
 
     func testFormatting() {
-        XCTAssertEqual(Fmt.left(30), "30 min left")
+        XCTAssertEqual(Fmt.ago(30), "30 min ago")
         XCTAssertEqual(Fmt.until(18), "in 18 min")
         XCTAssertEqual(Fmt.until(135), "in 2 h 15 min")
-        XCTAssertEqual(Fmt.until(120), "in 2 h")
+        XCTAssertEqual(Fmt.repeatLabel(1), "1 time")
+        XCTAssertEqual(Fmt.repeatLabel(3), "3 times")
+        let now = d(2026, 12, 4, 9)
+        XCTAssertEqual(Fmt.pickerDate(d(2026, 12, 4), now: now, calendar: cal), "4 Dec")
+        XCTAssertEqual(Fmt.pickerDate(d(2027, 1, 9), now: now, calendar: cal), "9 Jan 2027")
     }
 
-    func testReminderFireDates() {
+    // MARK: Reminders (2.1)
+
+    func testReminderFireDatesWithRepeat() {
         let start = d(2026, 12, 4, 12)
-        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .tenMinutes, calendar: cal), d(2026, 12, 4, 11, 50))
-        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .thirtyMinutes, calendar: cal), d(2026, 12, 4, 11, 30))
-        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .oneHour, calendar: cal), d(2026, 12, 4, 11))
-        XCTAssertNil(Reminders.fireDate(start: start, allDay: false, reminder: .none, calendar: cal))
-        // All-day: counted from 09:00 on the day.
-        XCTAssertEqual(Reminders.fireDate(start: d(2026, 12, 9), allDay: true, reminder: .thirtyMinutes, calendar: cal), d(2026, 12, 9, 8, 30))
-        XCTAssertEqual(Reminders.fireDate(start: d(2026, 12, 9), allDay: true, reminder: .oneHour, calendar: cal), d(2026, 12, 9, 8))
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .oneHour, repeatCount: 1), [d(2026, 12, 4, 11)])
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .tenMinutes, repeatCount: 3),
+                       [d(2026, 12, 4, 11, 50), d(2026, 12, 4, 11, 55), d(2026, 12, 4, 12)])
+        // Rings after the start time too, 5 minutes apart.
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .tenMinutes, repeatCount: 9).last, d(2026, 12, 4, 12, 30))
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .thirtyMinutes, repeatCount: 2),
+                       [d(2026, 12, 4, 11, 30), d(2026, 12, 4, 11, 35)])
+        XCTAssertTrue(Reminders.fireDates(start: start, reminder: .none, repeatCount: 5).isEmpty)
+        // Out-of-range counts are clamped to 1...9.
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .oneHour, repeatCount: 0).count, 1)
+        XCTAssertEqual(Reminders.fireDates(start: start, reminder: .oneHour, repeatCount: 20).count, 9)
+        XCTAssertEqual(ReminderOption.defaultOption, .oneHour)
     }
 
-    func testReminderPlanKeepsNearestFutureOnly() {
-        let now = d(2026, 12, 4, 9, 42)
-        func input(_ start: Date, _ r: ReminderOption = .thirtyMinutes, loc: String = "") -> ReminderInput {
-            ReminderInput(id: UUID(), title: "e", start: start, end: start.addingTimeInterval(3600), allDay: false, reminder: r, location: loc)
-        }
-        let past = input(d(2026, 12, 4, 10))                       // fires 09:30, already passed
-        let none = input(d(2026, 12, 5, 10), .none)
-        let soon = input(d(2026, 12, 4, 12))
-        let later = input(d(2026, 12, 6, 12))
-        let plan = Reminders.plan([later, past, none, soon], now: now, calendar: cal)
-        XCTAssertEqual(plan.map(\.id), [soon.id.uuidString, later.id.uuidString])
+    private func input(_ start: Date, _ r: ReminderOption = .oneHour, repeats: Int = 1, loc: String = "") -> ReminderInput {
+        ReminderInput(id: UUID(), title: "e", start: start, reminder: r, repeatCount: repeats, location: loc)
+    }
 
-        let many = (0..<100).map { input(d(2026, 12, 10).addingTimeInterval(Double($0) * 7200)) }
-        let capped = Reminders.plan(many, now: now, calendar: cal)
+    func testPlanSkipsPastTimesButKeepsLaterRepeats() {
+        let now = d(2026, 12, 4, 9, 42)
+        // 10 min before, 3 times, start 09:50: rings 09:40 (passed), 09:45, 09:50.
+        let e = input(d(2026, 12, 4, 9, 50), .tenMinutes, repeats: 3)
+        let plan = Reminders.plan([e], now: now)
+        XCTAssertEqual(plan.map(\.fireDate), [d(2026, 12, 4, 9, 45), d(2026, 12, 4, 9, 50)])
+        XCTAssertEqual(plan.map(\.id), ["\(e.id.uuidString)#2", "\(e.id.uuidString)#3"])
+        // Everything passed, or no reminder: nothing scheduled.
+        XCTAssertTrue(Reminders.plan([input(d(2026, 12, 4, 10), .thirtyMinutes)], now: now).isEmpty)
+        XCTAssertTrue(Reminders.plan([input(d(2026, 12, 5, 10), .none, repeats: 4)], now: now).isEmpty)
+    }
+
+    func testPlanCapsAt64CountingEveryRepeat() {
+        let now = d(2026, 12, 4, 9, 42)
+        // 20 events x 9 rings = 180 notifications; only the nearest 64 are kept, in time order.
+        let many = (0..<20).map { input(d(2026, 12, 10).addingTimeInterval(Double($0) * 7200), repeats: 9) }
+        let capped = Reminders.plan(many, now: now)
         XCTAssertEqual(capped.count, 64)
         XCTAssertEqual(capped.map(\.fireDate), capped.map(\.fireDate).sorted())
-        XCTAssertEqual(capped.first?.id, many[0].id.uuidString)
+        XCTAssertEqual(capped.first?.id, "\(many[0].id.uuidString)#1")
+        // 64 rings = events 0...6 in full (63) plus the first ring of event 7.
+        XCTAssertEqual(capped.last?.id, "\(many[7].id.uuidString)#1")
+        XCTAssertEqual(Reminders.pendingLimit, 64)
     }
 
     func testReminderBodyHasTimeAndPlace() {
         let s = d(2026, 12, 4, 12)
-        let e = ReminderInput(id: UUID(), title: "Lunch", start: s, end: d(2026, 12, 4, 13, 30), allDay: false, reminder: .thirtyMinutes, location: "Din Tai Fung")
-        XCTAssertEqual(Reminders.body(e, location: e.location), "12:00 - 13:30 · Din Tai Fung")
-        XCTAssertEqual(Reminders.body(e, location: ""), "12:00 - 13:30")
+        XCTAssertEqual(Reminders.body(start: s, location: "Din Tai Fung"), "12:00 · Din Tai Fung")
+        XCTAssertEqual(Reminders.body(start: s, location: ""), "12:00")
     }
 }

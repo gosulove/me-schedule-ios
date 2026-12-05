@@ -75,6 +75,12 @@ jobs:
           }
           shot 01-home ""
           shot 10-past past
+          shot 05-new-event new
+          shot 11-pick-date pick-date
+          shot 12-pick-time pick-time
+          shot 06-edit-event edit
+          shot 07-delete-confirm delete
+          shot 08-settings settings
 
       - name: Commit screenshot
         if: github.event_name == 'push'

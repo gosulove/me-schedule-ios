@@ -7,6 +7,8 @@ enum ReminderOption: String, CaseIterable, Codable {
     case oneHour = "1h"
     case none = "none"
 
+    static let defaultOption: ReminderOption = .oneHour
+
     /// Seconds before the start; nil for `none`.
     var leadTime: TimeInterval? {
         switch self {
@@ -49,10 +51,14 @@ final class Event {
     @Attribute(.unique) var uid: UUID
     var title: String
     var start: Date
+    /// Legacy (2.0): the end time is no longer used. Kept only so existing stores open unchanged.
     var end: Date
+    /// Legacy (2.0): all-day events are converted by `Migration.upgradeFrom20`; always false afterwards.
     var allDay: Bool
     var reminderRaw: String
-    /// Tag ids in the order the user selected them.
+    /// 2.1: how many times the reminder rings (1-9, 5 minutes apart). New column; existing rows get 1.
+    var repeatCount: Int = 1
+    /// 2.1: at most one tag (the first element). Stored as an array so the 2.0 store opens unchanged.
     var tagIds: [UUID]
     var location: String
     var notes: String
@@ -62,15 +68,22 @@ final class Event {
         set { reminderRaw = newValue.rawValue }
     }
 
-    init(title: String, start: Date, end: Date, allDay: Bool = false,
-         reminder: ReminderOption, tagIds: [UUID] = [], location: String = "", notes: String = "") {
+    /// The single tag of this event, if any.
+    var tagId: UUID? {
+        get { tagIds.first }
+        set { tagIds = newValue.map { [$0] } ?? [] }
+    }
+
+    init(title: String, start: Date, reminder: ReminderOption = .oneHour, repeatCount: Int = 1,
+         tagId: UUID? = nil, location: String = "", notes: String = "") {
         self.uid = UUID()
         self.title = title
         self.start = start
-        self.end = end
-        self.allDay = allDay
+        self.end = start
+        self.allDay = false
         self.reminderRaw = reminder.rawValue
-        self.tagIds = tagIds
+        self.repeatCount = repeatCount
+        self.tagIds = tagId.map { [$0] } ?? []
         self.location = location
         self.notes = notes
     }
@@ -79,8 +92,8 @@ final class Event {
 extension Event: Schedulable {}
 
 extension Event {
-    /// Tags of this event in selection order; ids of deleted tags are skipped.
+    /// The event's tag as a 0-or-1 element array (ids of deleted tags are skipped).
     func resolvedTags(in all: [Tag]) -> [Tag] {
-        tagIds.compactMap { id in all.first { $0.uid == id } }
+        tagId.flatMap { id in all.first { $0.uid == id } }.map { [$0] } ?? []
     }
 }

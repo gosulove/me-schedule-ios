@@ -27,6 +27,7 @@ struct MyPlanApp: App {
             return
         }
         #endif
+        Migration.run(context)
         Seed.ensureDefaultTags(context)
     }
 

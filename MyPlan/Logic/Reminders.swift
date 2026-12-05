@@ -4,9 +4,8 @@ struct ReminderInput {
     let id: UUID
     let title: String
     let start: Date
-    let end: Date
-    let allDay: Bool
     let reminder: ReminderOption
+    let repeatCount: Int
     let location: String
 }
 
@@ -14,8 +13,8 @@ extension ReminderInput: Schedulable {}
 
 extension ReminderInput {
     init(_ e: Event) {
-        self.init(id: e.uid, title: e.title, start: e.start, end: e.end, allDay: e.allDay,
-                  reminder: e.reminder, location: e.location)
+        self.init(id: e.uid, title: e.title, start: e.start, reminder: e.reminder,
+                  repeatCount: e.repeatCount, location: e.location)
     }
 }
 
@@ -30,35 +29,34 @@ struct ReminderPlan: Equatable {
 enum Reminders {
     /// iOS keeps at most 64 pending local notifications.
     static let pendingLimit = 64
-    /// All-day events count their reminder from 09:00 on the day.
-    static let allDayBaseHour = 9
+    static let maxRepeat = 9
+    /// Gap between repeated reminders.
+    static let repeatInterval: TimeInterval = 5 * 60
 
-    static func fireDate(start: Date, allDay: Bool, reminder: ReminderOption,
-                         calendar cal: Calendar = DateLogic.calendar) -> Date? {
-        guard let lead = reminder.leadTime else { return nil }
-        let base: Date
-        if allDay {
-            base = cal.date(bySettingHour: allDayBaseHour, minute: 0, second: 0, of: cal.startOfDay(for: start))
-                ?? cal.startOfDay(for: start)
-        } else {
-            base = start
-        }
-        return base.addingTimeInterval(-lead)
+    /// All ring times of one event: start - lead + (i - 1) x 5 min, i = 1...repeatCount.
+    /// Includes times that have already passed; empty when the reminder is None.
+    static func fireDates(start: Date, reminder: ReminderOption, repeatCount: Int) -> [Date] {
+        guard let lead = reminder.leadTime else { return [] }
+        let n = min(max(repeatCount, 1), maxRepeat)
+        return (0..<n).map { start.addingTimeInterval(-lead + Double($0) * repeatInterval) }
     }
 
-    /// "12:00 - 13:30 · Din Tai Fung" (time, then location when there is one).
-    static func body<E: Schedulable>(_ e: E, location: String) -> String {
-        let range = Fmt.timeRange(e)
-        return location.isEmpty ? range : "\(range) · \(location)"
+    /// "12:00 · Din Tai Fung" (start time, then location when there is one).
+    static func body(start: Date, location: String) -> String {
+        let t = Fmt.time.string(from: start)
+        return location.isEmpty ? t : "\(t) · \(location)"
     }
 
-    /// The reminders to keep pending: future fire times only, soonest first, at most `limit`.
-    static func plan(_ inputs: [ReminderInput], now: Date, limit: Int = pendingLimit,
-                     calendar cal: Calendar = DateLogic.calendar) -> [ReminderPlan] {
-        let all: [ReminderPlan] = inputs.compactMap { e in
-            guard let fire = fireDate(start: e.start, allDay: e.allDay, reminder: e.reminder, calendar: cal),
-                  fire > now else { return nil }
-            return ReminderPlan(id: e.id.uuidString, fireDate: fire, title: e.title, body: body(e, location: e.location))
+    /// The notifications to keep pending: future ring times only, soonest first, at most `limit`
+    /// (every repeat counts as one).
+    static func plan(_ inputs: [ReminderInput], now: Date, limit: Int = pendingLimit) -> [ReminderPlan] {
+        var all: [ReminderPlan] = []
+        for e in inputs {
+            let body = body(start: e.start, location: e.location)
+            for (i, fire) in fireDates(start: e.start, reminder: e.reminder, repeatCount: e.repeatCount).enumerated()
+            where fire > now {
+                all.append(ReminderPlan(id: "\(e.id.uuidString)#\(i + 1)", fireDate: fire, title: e.title, body: body))
+            }
         }
         return Array(all.sorted { $0.fireDate < $1.fireDate }.prefix(limit))
     }

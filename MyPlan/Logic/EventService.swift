@@ -5,51 +5,41 @@ import SwiftData
 struct EventDraft: Equatable {
     var title: String = ""
     var start: Date
-    var end: Date
-    var allDay: Bool = false
     var reminder: ReminderOption
-    var tagIds: [UUID] = []
+    var repeatCount: Int = 1
+    var tagId: UUID?
     var location: String = ""
     var notes: String = ""
 
-    init(start: Date, end: Date, reminder: ReminderOption) {
+    init(start: Date, reminder: ReminderOption = .oneHour) {
         self.start = start
-        self.end = end
         self.reminder = reminder
     }
 
     init(_ e: Event) {
         title = e.title
         start = e.start
-        end = e.end
-        allDay = e.allDay
         reminder = e.reminder
-        tagIds = e.tagIds
+        repeatCount = min(max(e.repeatCount, 1), Reminders.maxRepeat)
+        tagId = e.tagId
         location = e.location
         notes = e.notes
     }
 
     var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// New event on `day`: next whole hour, one hour long.
-    static func new(on day: Date, now: Date, reminder: ReminderOption,
-                    calendar cal: Calendar = DateLogic.calendar) -> EventDraft {
-        let start = DateLogic.newEventStart(on: day, now: now, calendar: cal)
-        return EventDraft(start: start, end: start.addingTimeInterval(3600), reminder: reminder)
+    /// New event on `day`: next whole hour, 1 hour before, once, no tag.
+    static func new(on day: Date, now: Date, calendar cal: Calendar = DateLogic.calendar) -> EventDraft {
+        EventDraft(start: DateLogic.newEventStart(on: day, now: now, calendar: cal))
     }
 
-    /// Trimmed text, all-day dates snapped to midnight, end never before start.
-    func normalized(calendar cal: Calendar = DateLogic.calendar) -> EventDraft {
+    /// Trimmed text and a valid repeat count.
+    func normalized() -> EventDraft {
         var d = self
         d.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         d.location = location.trimmingCharacters(in: .whitespacesAndNewlines)
         d.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        if allDay {
-            d.start = cal.startOfDay(for: start)
-            d.end = max(cal.startOfDay(for: end), d.start)
-        } else if end < start {
-            d.end = start
-        }
+        d.repeatCount = min(max(repeatCount, 1), Reminders.maxRepeat)
         return d
     }
 }
@@ -58,8 +48,8 @@ enum EventService {
     @discardableResult
     static func create(_ draft: EventDraft, in context: ModelContext) -> Event {
         let d = draft.normalized()
-        let event = Event(title: d.title, start: d.start, end: d.end, allDay: d.allDay,
-                          reminder: d.reminder, tagIds: d.tagIds, location: d.location, notes: d.notes)
+        let event = Event(title: d.title, start: d.start, reminder: d.reminder, repeatCount: d.repeatCount,
+                          tagId: d.tagId, location: d.location, notes: d.notes)
         context.insert(event)
         try? context.save()
         return event
@@ -69,10 +59,11 @@ enum EventService {
         let d = draft.normalized()
         event.title = d.title
         event.start = d.start
-        event.end = d.end
-        event.allDay = d.allDay
+        event.end = d.start
+        event.allDay = false
         event.reminder = d.reminder
-        event.tagIds = d.tagIds
+        event.repeatCount = d.repeatCount
+        event.tagId = d.tagId
         event.location = d.location
         event.notes = d.notes
         try? context.save()

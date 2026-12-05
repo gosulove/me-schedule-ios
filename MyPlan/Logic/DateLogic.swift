@@ -2,8 +2,6 @@ import Foundation
 
 protocol Schedulable {
     var start: Date { get }
-    var end: Date { get }
-    var allDay: Bool { get }
 }
 
 /// Pure date logic. All functions take a calendar so tests can pin a time zone.
@@ -49,20 +47,9 @@ enum DateLogic {
         return (0..<(rows * 7)).map { addDays($0, to: start, calendar: cal) }
     }
 
-    /// Does an event cover any part of the calendar day `day`?
-    static func occurs(start: Date, end: Date, allDay: Bool, on day: Date, calendar cal: Calendar = calendar) -> Bool {
-        let dayStart = cal.startOfDay(for: day)
-        let dayEnd = addDays(1, to: dayStart, calendar: cal)
-        if allDay {
-            let first = cal.startOfDay(for: start)
-            let last = addDays(1, to: cal.startOfDay(for: end), calendar: cal)
-            return dayStart >= first && dayStart < last
-        }
-        return start < dayEnd && (end > dayStart || start >= dayStart)
-    }
-
+    /// Events belong to their start day only.
     static func occurs<E: Schedulable>(_ e: E, on day: Date, calendar cal: Calendar = calendar) -> Bool {
-        occurs(start: e.start, end: e.end, allDay: e.allDay, on: day, calendar: cal)
+        cal.isDate(e.start, inSameDayAs: day)
     }
 
     /// Start time for a new event: the next whole hour after `now`, on `day`.
@@ -73,38 +60,28 @@ enum DateLogic {
         return cal.date(bySettingHour: hour, minute: 0, second: 0, of: cal.startOfDay(for: day)) ?? nextHour
     }
 
-    // MARK: Upcoming / past (home, 2.0)
+    // MARK: Upcoming / past (home, 2.1)
 
-    /// End of an event for "is it over yet": all-day events last until the end of their last day.
-    static func effectiveEnd<E: Schedulable>(_ e: E, calendar cal: Calendar = calendar) -> Date {
-        e.allDay ? addDays(1, to: cal.startOfDay(for: e.end), calendar: cal) : e.end
-    }
+    /// An event stays on the home page for this long after it starts.
+    static let liveDuration: TimeInterval = 3600
 
-    static func isUpcoming<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> Bool {
-        effectiveEnd(e, calendar: cal) > now
-    }
+    /// When the event moves to Past.
+    static func pastTime<E: Schedulable>(_ e: E) -> Date { e.start.addingTimeInterval(liveDuration) }
 
-    /// A timed event that has started and not yet ended.
-    static func isLive<E: Schedulable>(_ e: E, now: Date) -> Bool {
-        !e.allDay && e.start <= now && now < e.end
-    }
+    /// Upcoming = start + 1 hour is later than now.
+    static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool { pastTime(e) > now }
 
-    /// Upcoming events by start time (earliest first); past events with the latest finish first.
-    static func partition<E: Schedulable>(_ events: [E], now: Date,
-                                          calendar cal: Calendar = calendar) -> (upcoming: [E], past: [E]) {
-        let upcoming = events
-            .filter { isUpcoming($0, now: now, calendar: cal) }
-            .sorted {
-                $0.start != $1.start ? $0.start < $1.start
-                    : effectiveEnd($0, calendar: cal) < effectiveEnd($1, calendar: cal)
-            }
-        let past = events
-            .filter { !isUpcoming($0, now: now, calendar: cal) }
-            .sorted { effectiveEnd($0, calendar: cal) > effectiveEnd($1, calendar: cal) }
+    /// In progress: started, and less than 1 hour ago.
+    static func isLive<E: Schedulable>(_ e: E, now: Date) -> Bool { e.start <= now && now < pastTime(e) }
+
+    /// Upcoming by start time (earliest first); past with the latest start first.
+    static func partition<E: Schedulable>(_ events: [E], now: Date) -> (upcoming: [E], past: [E]) {
+        let upcoming = events.filter { isUpcoming($0, now: now) }.sorted { $0.start < $1.start }
+        let past = events.filter { !isUpcoming($0, now: now) }.sorted { $0.start > $1.start }
         return (upcoming, past)
     }
 
-    /// Main card: the timed event in progress that started first, otherwise the first upcoming one.
+    /// Main card: the live event that started first, otherwise the first upcoming one.
     /// `upcoming` must already be sorted. The hero is removed from `rest`.
     static func splitHero<E: Schedulable>(upcoming: [E], now: Date) -> (hero: E?, rest: [E]) {
         guard !upcoming.isEmpty else { return (nil, []) }
@@ -118,32 +95,30 @@ enum DateLogic {
         cal.dateComponents([.day], from: cal.startOfDay(for: a), to: cal.startOfDay(for: b)).day ?? 0
     }
 
-    /// `30 min left`, `in 25 min`, `in 2 h 15 min`, `Today`, `Tomorrow`, `in 5 days`.
+    /// `Just now`, `12 min ago`, `in 25 min`, `in 2 h 15 min`, `Tomorrow`, `in 5 days`.
     static func relativeText<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
         if isLive(e, now: now) {
-            return Fmt.left(max(Int((e.end.timeIntervalSince(now) / 60).rounded(.up)), 1))
+            let minutes = Int(now.timeIntervalSince(e.start) / 60)
+            return minutes < 1 ? "Just now" : Fmt.ago(minutes)
         }
         let days = dayDifference(from: now, to: e.start, calendar: cal)
-        if e.allDay {
-            return days <= 0 ? "Today" : days == 1 ? "Tomorrow" : "in \(days) days"
-        }
         if days <= 0 {
             return Fmt.until(max(Int((e.start.timeIntervalSince(now) / 60).rounded(.up)), 1))
         }
         return days == 1 ? "Tomorrow" : "in \(days) days"
     }
 
-    /// Main-card date line: `Today · 09:00 - 10:12`, `Tomorrow · …`, `Tuesday, 8 December · …`.
+    /// Main-card date line: `Today · 09:00`, `Tomorrow · …`, `Tuesday, 8 December · …`.
+    /// (An event that started before midnight and is still live says `Yesterday`.)
     static func heroDateLine<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
-        let day = max(cal.startOfDay(for: e.start), cal.startOfDay(for: now))
-        let diff = dayDifference(from: now, to: day, calendar: cal)
-        let word = diff <= 0 ? "Today" : diff == 1 ? "Tomorrow" : Fmt.headerDate.string(from: day)
-        return "\(word) · \(Fmt.timeRange(e))"
+        let diff = dayDifference(from: now, to: e.start, calendar: cal)
+        let word = diff == 0 ? "Today" : diff == 1 ? "Tomorrow" : diff == -1 ? "Yesterday" : Fmt.headerDate.string(from: e.start)
+        return "\(word) · \(Fmt.time.string(from: e.start))"
     }
 
-    /// Past list third line, by the day the event ended: `Today`, `Yesterday`, `3 days ago`.
+    /// Past list third line, by the start date: `Today`, `Yesterday`, `3 days ago`.
     static func pastText<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
-        let days = dayDifference(from: e.end, to: now, calendar: cal)
+        let days = dayDifference(from: e.start, to: now, calendar: cal)
         return days <= 0 ? "Today" : days == 1 ? "Yesterday" : "\(days) days ago"
     }
 }

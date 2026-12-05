@@ -112,7 +112,10 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { NotificationScheduler.sync(context) }
         }
+        .onChange(of: app.homeRequest) { _, _ in path = [] }
         .task {
+            // Tapping a notification: close open pages and show Home.
+            NotificationDelegate.shared.onOpen = { app.goHome() }
             NotificationScheduler.sync(context)
             #if DEBUG
             showDebugScreen()
@@ -121,7 +124,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-empty|past|new|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-empty|past|new|pick-date|pick-time|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
@@ -133,7 +136,7 @@ struct RootView: View {
             path = [.month]
         case "past": path = [.past]
         case "settings", "tag": path = [.settings]
-        case "new": app.openNew()
+        case "new", "pick-date", "pick-time": app.openNew()
         case "edit": if let lunch { app.openEdit(lunch) }
         case "delete": if let lunch { app.openEdit(lunch) }
         default: break

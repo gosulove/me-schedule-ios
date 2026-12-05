@@ -14,11 +14,10 @@ final class ServiceTests: XCTestCase {
         context = ModelContext(container)
     }
 
-    private func draft(_ title: String, tags: [UUID] = []) -> EventDraft {
-        let start = Date(timeIntervalSince1970: 1_800_000_000)
-        var d = EventDraft(start: start, end: start.addingTimeInterval(3600), reminder: .thirtyMinutes)
+    private func draft(_ title: String, tag: UUID? = nil) -> EventDraft {
+        var d = EventDraft(start: Date(timeIntervalSince1970: 1_800_000_000))
         d.title = title
-        d.tagIds = tags
+        d.tagId = tag
         return d
     }
 
@@ -42,40 +41,122 @@ final class ServiceTests: XCTestCase {
         XCTAssertTrue(try allEvents().isEmpty)
     }
 
-    func testNormalizedDraft() {
-        var d = draft("x")
-        d.end = d.start.addingTimeInterval(-600)
-        XCTAssertEqual(d.normalized().end, d.start)
-
-        var allDay = draft("y")
-        allDay.allDay = true
-        allDay.end = allDay.start
-        let n = allDay.normalized()
-        XCTAssertEqual(n.start, DateLogic.startOfDay(allDay.start))
-        XCTAssertEqual(n.end, n.start)
+    func testNewEventDefaults() {
+        let d = EventDraft.new(on: Date(timeIntervalSince1970: 1_800_000_000), now: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(d.reminder, .oneHour)
+        XCTAssertEqual(d.repeatCount, 1)
+        XCTAssertNil(d.tagId)
         XCTAssertFalse(draft("   ").canSave)
     }
 
-    func testTagOrderIsKept() throws {
+    func testRepeatCountSavedAndClamped() throws {
+        var d = draft("r")
+        d.repeatCount = 4
+        let e = EventService.create(d, in: context)
+        XCTAssertEqual(e.repeatCount, 4)
+        d.repeatCount = 99
+        EventService.update(e, with: d, in: context)
+        XCTAssertEqual(e.repeatCount, 9)
+    }
+
+    func testSingleTagReplaceAndClear() throws {
         let a = TagService.create(TagDraft(name: "A", colourHex: "#3a6fe8", icon: "star"), in: context)
         let b = TagService.create(TagDraft(name: "B", colourHex: "#2f9fe8", icon: "cup"), in: context)
-        let event = EventService.create(draft("e", tags: [b.uid, a.uid]), in: context)
+        let event = EventService.create(draft("e", tag: a.uid), in: context)
         let tags = try context.fetch(FetchDescriptor<Tag>(sortBy: [SortDescriptor(\.sortOrder)]))
-        XCTAssertEqual(event.resolvedTags(in: tags).map(\.name), ["B", "A"])
+        XCTAssertEqual(event.resolvedTags(in: tags).map(\.name), ["A"])
+        EventService.update(event, with: draft("e", tag: b.uid), in: context)
+        XCTAssertEqual(event.tagIds, [b.uid])
+        EventService.update(event, with: draft("e", tag: nil), in: context)
+        XCTAssertEqual(event.tagIds, [])
     }
 
     func testDeletingTagKeepsEvents() throws {
         let a = TagService.create(TagDraft(name: "A", colourHex: "#3a6fe8", icon: "star"), in: context)
         let b = TagService.create(TagDraft(name: "B", colourHex: "#2f9fe8", icon: "cup"), in: context)
-        _ = EventService.create(draft("one", tags: [a.uid, b.uid]), in: context)
-        _ = EventService.create(draft("two", tags: [a.uid]), in: context)
+        _ = EventService.create(draft("one", tag: a.uid), in: context)
+        _ = EventService.create(draft("two", tag: b.uid), in: context)
         TagService.delete(a, in: context)
 
         let events = try allEvents()
         XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(events.first { $0.title == "one" }?.tagIds, [b.uid])
-        XCTAssertEqual(events.first { $0.title == "two" }?.tagIds, [])
+        XCTAssertEqual(events.first { $0.title == "one" }?.tagIds, [])
+        XCTAssertEqual(events.first { $0.title == "two" }?.tagIds, [b.uid])
         XCTAssertEqual(try context.fetch(FetchDescriptor<Tag>()).count, 1)
+    }
+
+    // MARK: Upgrade from 2.0
+
+    private var cal: Calendar { DateLogic.calendar }
+
+    /// An event as 2.0 stored it.
+    private func legacy(_ title: String, start: Date, end: Date, allDay: Bool, tags: [UUID], reminder: ReminderOption) -> Event {
+        let e = Event(title: title, start: start, reminder: reminder, location: "Room", notes: "memo")
+        e.end = end
+        e.allDay = allDay
+        e.tagIds = tags
+        context.insert(e)
+        return e
+    }
+
+    func testUpgradeFrom20KeepsEverythingAndAppliesRules() throws {
+        let t1 = UUID(), t2 = UUID()
+        let day = cal.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        let timedStart = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12))!
+        let allDay = legacy("Trip", start: day, end: day.addingTimeInterval(2 * 86_400), allDay: true,
+                            tags: [t1, t2], reminder: .thirtyMinutes)
+        let timed = legacy("Lunch", start: timedStart, end: timedStart.addingTimeInterval(5400), allDay: false,
+                           tags: [t2], reminder: .none)
+        let multi = legacy("Dinner", start: timedStart, end: timedStart.addingTimeInterval(3600), allDay: false,
+                           tags: [t2, t1], reminder: .tenMinutes)
+        try context.save()
+
+        Migration.run(context)
+        _ = allDay; _ = timed; _ = multi
+        let events = try allEvents()
+        XCTAssertEqual(events.count, 3)   // nothing lost
+
+        let a = try XCTUnwrap(events.first { $0.title == "Trip" })
+        XCTAssertFalse(a.allDay)
+        let h = DateLogic.calendar.dateComponents([.hour, .minute], from: a.start)
+        XCTAssertEqual(h.hour, 9)
+        XCTAssertEqual(h.minute, 0)
+        XCTAssertTrue(DateLogic.calendar.isDate(a.start, inSameDayAs: day))
+        XCTAssertEqual(a.tagIds, [t1])                   // only the first tag
+        XCTAssertEqual(a.reminder, .thirtyMinutes)       // reminder kept
+        XCTAssertEqual(a.repeatCount, 1)
+        XCTAssertEqual(a.end, a.start)
+
+        let l = try XCTUnwrap(events.first { $0.title == "Lunch" })
+        XCTAssertEqual(l.start, timedStart)              // timed event keeps its start
+        XCTAssertEqual(l.reminder, .none)
+        XCTAssertEqual(l.tagIds, [t2])
+        XCTAssertEqual(l.location, "Room")
+        XCTAssertEqual(l.notes, "memo")
+
+        let m = try XCTUnwrap(events.first { $0.title == "Dinner" })
+        XCTAssertEqual(m.tagIds, [t2])
+        XCTAssertEqual(m.reminder, .tenMinutes)
+    }
+
+    func testUpgradeIsIdempotent() throws {
+        let day = cal.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        let e = legacy("Trip", start: day, end: day, allDay: true, tags: [UUID(), UUID()], reminder: .oneHour)
+        XCTAssertTrue(Migration.upgradeFrom20(e))
+        let start = e.start, tags = e.tagIds
+        XCTAssertFalse(Migration.upgradeFrom20(e))
+        XCTAssertEqual(e.start, start)
+        XCTAssertEqual(e.tagIds, tags)
+    }
+
+    func testUpgradedAllDayEventRemindsFromNineAm() throws {
+        let day = DateLogic.calendar.date(from: DateComponents(year: 2026, month: 12, day: 9))!
+        let e = legacy("Trip", start: day, end: day, allDay: true, tags: [], reminder: .oneHour)
+        Migration.upgradeFrom20(e)
+        let fire = Reminders.fireDates(start: e.start, reminder: e.reminder, repeatCount: e.repeatCount)
+        let c = DateLogic.calendar.dateComponents([.hour, .minute], from: fire[0])
+        XCTAssertEqual(c.hour, 8)    // 1 hour before 09:00
+        XCTAssertEqual(c.minute, 0)
     }
 
     func testTagNamesMustBeUnique() throws {

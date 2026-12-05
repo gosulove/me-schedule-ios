@@ -19,6 +19,8 @@ final class AppState {
     /// Day selected in the month calendar (also where a new event from the calendar goes).
     var selectedDate: Date = DateLogic.startOfDay(AppClock.now())
     var editor: EditorTarget?
+    /// Bumped when a notification is tapped; RootView returns to Home.
+    var homeRequest = 0
 
     func select(_ date: Date) {
         selectedDate = DateLogic.startOfDay(date)
@@ -28,8 +30,13 @@ final class AppState {
     func openNew(on day: Date? = nil) {
         editor = EditorTarget(
             event: nil,
-            draft: .new(on: day ?? AppClock.now(), now: AppClock.now(), reminder: AppSettings.defaultReminder)
+            draft: .new(on: day ?? AppClock.now(), now: AppClock.now())
         )
+    }
+
+    func goHome() {
+        editor = nil
+        homeRequest += 1
     }
 
     func openEdit(_ event: Event) {

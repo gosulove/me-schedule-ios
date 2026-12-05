@@ -16,20 +16,22 @@ enum Fmt {
     static let monthTitle = make("MMMM yyyy")
     static let listDate = make("EEE, d MMMM")
     static let shortDate = make("EEE d MMM")
-    static let dayMonthTime = make("d MMM, HH:mm")
 
-    static func timeRange<E: Schedulable>(_ e: E) -> String {
-        if e.allDay { return "All day" }
-        if DateLogic.isSameDay(e.start, e.end) {
-            return "\(time.string(from: e.start)) - \(time.string(from: e.end))"
-        }
-        return "\(time.string(from: e.start)) - \(dayMonthTime.string(from: e.end))"
-    }
-
-    /// List card first line: `Fri 4 Dec · 12:00 - 13:30`.
+    /// List card first line: `Fri 4 Dec · 12:00`.
     static func listLine<E: Schedulable>(_ e: E) -> String {
-        "\(shortDate.string(from: e.start)) · \(timeRange(e))"
+        "\(shortDate.string(from: e.start)) · \(time.string(from: e.start))"
     }
+
+    private static let dayMonth = make("d MMM")
+    private static let dayMonthYear = make("d MMM yyyy")
+
+    /// Starts button: `4 Dec`, with the year when it is not this year.
+    static func pickerDate(_ d: Date, now: Date = AppClock.now(), calendar cal: Calendar = DateLogic.calendar) -> String {
+        cal.component(.year, from: d) == cal.component(.year, from: now)
+            ? dayMonth.string(from: d) : dayMonthYear.string(from: d)
+    }
+
+    static func repeatLabel(_ n: Int) -> String { n == 1 ? "1 time" : "\(n) times" }
 
     static func duration(_ minutes: Int) -> String {
         if minutes < 60 { return "\(minutes) min" }
@@ -37,6 +39,6 @@ enum Fmt {
         return m == 0 ? "\(h) h" : "\(h) h \(m) min"
     }
 
-    static func left(_ minutes: Int) -> String { "\(duration(minutes)) left" }
+    static func ago(_ minutes: Int) -> String { "\(duration(minutes)) ago" }
     static func until(_ minutes: Int) -> String { "in \(duration(minutes))" }
 }
