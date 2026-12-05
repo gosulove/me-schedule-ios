@@ -47,6 +47,11 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -n 40
 
+      - name: Show compile errors
+        if: failure() && github.event_name == 'push'
+        run: |
+          grep -E "error:|XCTAssert.*failed|failed \(" build.log 2>/dev/null | sort -u | head -15 | while IFS= read -r l; do echo "::error::${l:0:400}"; done
+
       - name: Release build check
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release-check]')
         run: |

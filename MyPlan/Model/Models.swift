@@ -90,11 +90,12 @@ final class Event {
          tagId: UUID? = nil, location: String = "", notes: String = "", createdAt: Date = Date()) {
         self.uid = UUID()
         self.title = title
-        self.start = hasDate ? start : Event.noDateStart
+        let storedStart = hasDate ? start : Event.noDateStart
+        self.start = storedStart
         self.hasDate = hasDate
         self.hasTime = hasDate && hasTime
         self.createdAt = createdAt
-        self.end = self.start
+        self.end = storedStart
         self.allDay = false
         self.reminderRaw = reminder.rawValue
         self.repeatCount = repeatCount
