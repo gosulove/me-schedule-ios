@@ -170,9 +170,7 @@ struct TagEditorView: View {
                     .foregroundStyle(Tokens.Color.destructive)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
-                    .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2,
-                            x: Tokens.Shadow.cardX, y: Tokens.Shadow.cardY)
+                    .cardStyle()
             }
             .buttonStyle(.plain)
             Text("Events using this tag are kept.")

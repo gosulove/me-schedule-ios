@@ -86,6 +86,7 @@ extension View {
 struct RootView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @State private var path: [Route] = []
 
     var body: some View {
@@ -106,8 +107,13 @@ struct RootView: View {
         }
         .deleteConfirmation(for: $app.deleteTarget) { event in
             EventService.delete(event, in: context)
+            NotificationScheduler.sync(context)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { NotificationScheduler.sync(context) }
         }
         .task {
+            NotificationScheduler.sync(context)
             #if DEBUG
             showDebugScreen()
             #endif

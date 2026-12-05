@@ -78,4 +78,41 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(Fmt.until(135), "in 2 h 15 min")
         XCTAssertEqual(Fmt.until(120), "in 2 h")
     }
+
+    func testReminderFireDates() {
+        let start = d(2026, 12, 4, 12)
+        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .tenMinutes, calendar: cal), d(2026, 12, 4, 11, 50))
+        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .thirtyMinutes, calendar: cal), d(2026, 12, 4, 11, 30))
+        XCTAssertEqual(Reminders.fireDate(start: start, allDay: false, reminder: .oneHour, calendar: cal), d(2026, 12, 4, 11))
+        XCTAssertNil(Reminders.fireDate(start: start, allDay: false, reminder: .none, calendar: cal))
+        // All-day: counted from 09:00 on the day.
+        XCTAssertEqual(Reminders.fireDate(start: d(2026, 12, 9), allDay: true, reminder: .thirtyMinutes, calendar: cal), d(2026, 12, 9, 8, 30))
+        XCTAssertEqual(Reminders.fireDate(start: d(2026, 12, 9), allDay: true, reminder: .oneHour, calendar: cal), d(2026, 12, 9, 8))
+    }
+
+    func testReminderPlanKeepsNearestFutureOnly() {
+        let now = d(2026, 12, 4, 9, 42)
+        func input(_ start: Date, _ r: ReminderOption = .thirtyMinutes, loc: String = "") -> ReminderInput {
+            ReminderInput(id: UUID(), title: "e", start: start, end: start.addingTimeInterval(3600), allDay: false, reminder: r, location: loc)
+        }
+        let past = input(d(2026, 12, 4, 10))                       // fires 09:30, already passed
+        let none = input(d(2026, 12, 5, 10), .none)
+        let soon = input(d(2026, 12, 4, 12))
+        let later = input(d(2026, 12, 6, 12))
+        let plan = Reminders.plan([later, past, none, soon], now: now, calendar: cal)
+        XCTAssertEqual(plan.map(\.id), [soon.id.uuidString, later.id.uuidString])
+
+        let many = (0..<100).map { input(d(2026, 12, 10).addingTimeInterval(Double($0) * 7200)) }
+        let capped = Reminders.plan(many, now: now, calendar: cal)
+        XCTAssertEqual(capped.count, 64)
+        XCTAssertEqual(capped.map(\.fireDate), capped.map(\.fireDate).sorted())
+        XCTAssertEqual(capped.first?.id, many[0].id.uuidString)
+    }
+
+    func testReminderBodyHasTimeAndPlace() {
+        let s = d(2026, 12, 4, 12)
+        let e = ReminderInput(id: UUID(), title: "Lunch", start: s, end: d(2026, 12, 4, 13, 30), allDay: false, reminder: .thirtyMinutes, location: "Din Tai Fung")
+        XCTAssertEqual(Reminders.body(e, location: e.location), "12:00 - 13:30 · Din Tai Fung")
+        XCTAssertEqual(Reminders.body(e, location: ""), "12:00 - 13:30")
+    }
 }

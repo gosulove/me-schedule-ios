@@ -4,6 +4,7 @@ import SwiftData
 /// Settings and tag management (designs 08, 09).
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
     @AppStorage(AppSettings.notificationsKey) private var notificationsOn = true
     @AppStorage(AppSettings.defaultReminderKey) private var defaultReminderRaw = ReminderOption.thirtyMinutes.rawValue
@@ -47,6 +48,10 @@ struct SettingsView: View {
         .background(Tokens.Color.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .background(SwipeBackEnabler())
+        .onChange(of: notificationsOn) { _, on in
+            // Off: cancel everything. On: ask if needed and schedule future events again.
+            NotificationScheduler.sync(context, requestingPermission: on)
+        }
         .sheet(item: $tagEditor) { t in
             TagEditorView(target: t)
                 .presentationBackground(Tokens.Color.background)

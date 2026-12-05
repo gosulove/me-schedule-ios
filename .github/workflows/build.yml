@@ -47,6 +47,14 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -n 40
 
+      - name: Release build check
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release-check]')
+        run: |
+          set -o pipefail
+          xcodebuild build -project MyPlan.xcodeproj -scheme MyPlan -configuration Release \
+            -sdk iphonesimulator -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build-release CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 30
+
       - name: Screenshots
         if: github.event_name == 'push'
         run: |

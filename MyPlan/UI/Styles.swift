@@ -37,11 +37,15 @@ extension Tokens {
 }
 
 extension View {
-    func cardStyle() -> some View {
-        self
-            .background(Tokens.Color.surface, in: RoundedRectangle(cornerRadius: Tokens.Radius.card, style: .continuous))
-            .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2,
-                    x: Tokens.Shadow.cardX, y: Tokens.Shadow.cardY)
+    /// White rounded card with the soft shadow. The shadow sits on the background only,
+    /// so it does not blur the card's text and icons.
+    func cardStyle(cornerRadius: CGFloat = Tokens.Radius.card) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Tokens.Color.surface)
+                .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2,
+                        x: Tokens.Shadow.cardX, y: Tokens.Shadow.cardY)
+        }
     }
 }
 

@@ -52,6 +52,7 @@ struct EventFormView: View {
         .environment(\.calendar, DateLogic.calendar)
         .deleteConfirmation(for: $deleting) { event in
             EventService.delete(event, in: context)
+            NotificationScheduler.sync(context)
             dismiss()
         }
         .sheet(item: $tagEditor) { t in
@@ -329,9 +330,7 @@ struct EventFormView: View {
                 .foregroundStyle(Tokens.Color.destructive)
                 .frame(maxWidth: .infinity)
                 .frame(height: 46)
-                .background(Tokens.Color.surface, in: Capsule())
-                .shadow(color: Tokens.Shadow.cardColor, radius: Tokens.Shadow.cardBlur / 2,
-                        x: Tokens.Shadow.cardX, y: Tokens.Shadow.cardY)
+                .cardStyle(cornerRadius: 23)
         }
         .buttonStyle(.plain)
     }
@@ -346,6 +345,8 @@ struct EventFormView: View {
             EventService.create(draft, in: context)
         }
         app.select(draft.start)
+        // The permission prompt appears the first time an event with a reminder is saved.
+        NotificationScheduler.sync(context, requestingPermission: draft.reminder != .none && AppSettings.notificationsEnabled)
         dismiss()
     }
 }

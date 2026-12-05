@@ -19,6 +19,7 @@ struct MyPlanApp: App {
         } catch {
             fatalError("Could not open the local store: \(error)")
         }
+        NotificationScheduler.install()
         let context = container.mainContext
         #if DEBUG
         if useSample {
