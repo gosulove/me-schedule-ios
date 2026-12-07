@@ -15,6 +15,8 @@ struct EventDraft: Equatable {
     var tagId: UUID?
     var location: String = ""
     var notes: String = ""
+    /// 2.4: pinned on Home until Done. Independent of the date.
+    var urgent: Bool = false
 
     init(start: Date, reminder: ReminderOption = .oneHour) {
         self.start = start
@@ -32,6 +34,7 @@ struct EventDraft: Equatable {
         tagId = e.tagId
         location = e.location
         notes = e.notes
+        urgent = e.urgent
     }
 
     var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -67,7 +70,7 @@ enum EventService {
         let d = draft.normalized()
         let event = Event(title: d.title, start: d.start, hasDate: d.hasDate,
                           reminder: d.reminder, repeatCount: d.repeatCount,
-                          tagId: d.tagId, location: d.location, notes: d.notes)
+                          tagId: d.tagId, location: d.location, notes: d.notes, urgent: d.urgent)
         context.insert(event)
         try? context.save()
         return event
@@ -86,6 +89,7 @@ enum EventService {
         event.tagId = d.tagId
         event.location = d.location
         event.notes = d.notes
+        event.urgent = d.urgent
         try? context.save()
     }
 
@@ -104,9 +108,10 @@ enum DoneService {
 
     /// Clears the Done state. A start time that has already passed cannot go back to the home
     /// list, so the event becomes `No date` (Anytime) with no reminder.
+    /// An Urgent event keeps Urgent and its start time (2.4): it returns to the pinned card.
     static func undo(_ event: Event, now: Date, in context: ModelContext) {
         event.doneAt = nil
-        if event.hasDate && event.start <= now {
+        if !event.urgent && event.hasDate && event.start <= now {
             event.hasDate = false
             event.hasTime = false
             event.start = Event.noDateStart

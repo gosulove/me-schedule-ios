@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Design tokens. Source: me-schedule-spec 1.2.0, design/tokens.json.
+// Design tokens. Source: me-schedule-spec (design/tokens.json), design/tokens.json.
 // Keep values identical to the spec; change them only when the spec changes.
 
 extension SwiftUI.Color {
@@ -33,21 +33,38 @@ enum Tokens {
         static let ringStart = SwiftUI.Color(hex: 0xF4525A)
         static let ringEnd = SwiftUI.Color(hex: 0xF5AD6A)
         static let ringTrack = SwiftUI.Color(hex: 0xE8E8EC)
+        /// 2.4: Urgent red (tokens.json urgent).
+        static let urgent = SwiftUI.Color(hex: 0xE5322D)
+        static let urgentShadow = SwiftUI.Color(.sRGB, red: 229 / 255, green: 50 / 255, blue: 45 / 255, opacity: 0.35)
+        static let switchOff = SwiftUI.Color(hex: 0xD6D6DC)
     }
 
-    /// The 8 selectable tag colours, in spec order.
-    static let tagPalette: [UInt32] = [0x3A6FE8, 0x2F9FE8, 0x1C9C8F, 0x2E9E5B, 0xEE9A22, 0xEE6638, 0xE0457B, 0x8A5FE0]
+    /// The 16 selectable tag colours, in spec order (tokens.json tagPalette).
+    static let tagPalette: [UInt32] = [
+        0x3A6FE8, 0x2F9FE8, 0x1AA7B8, 0x1C9C8F,
+        0x2E9E5B, 0x7CB342, 0xEE9A22, 0xF2C200,
+        0xEE6638, 0xE5483F, 0xE0457B, 0xC2409F,
+        0x8A5FE0, 0x5B5BD6, 0x795548, 0x607D8B,
+    ]
 
-    /// Gradient (start, end) keyed by tag colour hex. Independent of tag name.
+    /// Gradient (start, end) keyed by tag colour hex (tokens.json tagGradient). Independent of tag name.
     static let tagGradient: [UInt32: (start: UInt32, end: UInt32)] = [
         0x3A6FE8: (0x4AA8F2, 0x4A68E6),
         0x2F9FE8: (0x35C6DC, 0x2F8FE0),
+        0x1AA7B8: (0x3CC3D0, 0x1B8FB0),
         0x1C9C8F: (0x3FAE72, 0x1C8F92),
         0x2E9E5B: (0x58BD5C, 0x27864A),
+        0x7CB342: (0x9CCC5A, 0x5F9A2E),
         0xEE9A22: (0xF5AC2C, 0xDD7D12),
+        0xF2C200: (0xF7D24A, 0xE8A800),
         0xEE6638: (0xF59A2E, 0xEE6F45),
+        0xE5483F: (0xF26B5E, 0xD23232),
         0xE0457B: (0xF2709C, 0xD63A78),
+        0xC2409F: (0xDC6CC0, 0xA8318C),
         0x8A5FE0: (0xB273EE, 0x7C5EE0),
+        0x5B5BD6: (0x7F86EA, 0x4B4BC4),
+        0x795548: (0x9A7260, 0x5D4037),
+        0x607D8B: (0x8AA4B2, 0x4E6672),
     ]
 
     enum LargeIcon {
@@ -63,7 +80,17 @@ enum Tokens {
         TagDefault(name: "Travel", colour: 0x8A5FE0, icon: "plane"),
         TagDefault(name: "Important", colour: 0xEE6638, icon: "star"),
     ]
-    static let tagIconChoices: [String] = ["briefcase", "fork-knife", "plane", "cup", "star", "heart", "house", "book", "car", "plus-cross"]
+    /// The 40 selectable tag icons, in spec order (tokens.json tagIconChoices); the first 10 are the old ones.
+    static let tagIconChoices: [String] = [
+        "briefcase", "fork-knife", "plane", "cup", "star",
+        "heart", "house", "book", "car", "plus-cross",
+        "cake-candles", "cart-shopping", "dumbbell", "graduation-cap", "music",
+        "gift", "paw", "pills", "phone", "money-bill",
+        "bed", "umbrella-beach", "bus", "film", "camera",
+        "wrench", "shirt", "tooth", "baby", "people-group",
+        "laptop", "gamepad", "bolt", "sun", "fire",
+        "leaf", "file-invoice", "hospital", "scissors", "suitcase",
+    ]
 
     enum Font {
         static let screenTitle = SwiftUI.Font.system(size: 36, weight: .bold)

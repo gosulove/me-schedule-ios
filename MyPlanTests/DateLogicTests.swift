@@ -7,6 +7,7 @@ private struct Slot: Schedulable {
     var hasTime: Bool = true
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     var doneAt: Date? = nil
+    var urgent: Bool = false
 }
 
 final class DateLogicTests: XCTestCase {
@@ -181,6 +182,65 @@ final class DateLogicTests: XCTestCase {
         XCTAssertEqual(plan.map(\.id), ["\(e.id.uuidString)#2", "\(e.id.uuidString)#3"])
         XCTAssertTrue(Reminders.plan([input(d(2026, 12, 4, 10), .thirtyMinutes)], now: now).isEmpty)
         XCTAssertTrue(Reminders.plan([input(d(2026, 12, 5, 10), .none, repeats: 4)], now: now).isEmpty)
+    }
+
+    func testUrgentStaysPinnedUntilDone() {
+        let now = d(2026, 12, 4, 9, 42)
+        let overdue = Slot(start: d(2026, 12, 4, 9), createdAt: Date(timeIntervalSince1970: 3), urgent: true)
+        let older = Slot(start: d(2026, 12, 2, 20), createdAt: Date(timeIntervalSince1970: 9), urgent: true)
+        let future = Slot(start: d(2026, 12, 9, 9), createdAt: Date(timeIntervalSince1970: 1), urgent: true)
+        let noDate = Slot(start: Date(timeIntervalSince1970: 0), hasDate: false, hasTime: false,
+                          createdAt: Date(timeIntervalSince1970: 2), urgent: true)
+        let plain = Slot(start: d(2026, 12, 4, 12))
+        var done = overdue
+        done.doneAt = now
+        let parts = DateLogic.partition([future, noDate, overdue, plain, older], now: now)
+        // Overdue (earliest start first), future, then No date; none of them is upcoming, Past or Anytime.
+        XCTAssertEqual(parts.urgent.map(\.createdAt),
+                       [older.createdAt, overdue.createdAt, future.createdAt, noDate.createdAt])
+        XCTAssertEqual(parts.upcoming.count, 1)
+        XCTAssertTrue(parts.past.isEmpty)
+        XCTAssertTrue(parts.anytime.isEmpty)
+        // Hours later it is still pinned; only Done moves it to Past.
+        XCTAssertEqual(DateLogic.partition([overdue], now: now.addingTimeInterval(86_400 * 3)).urgent.count, 1)
+        let after = DateLogic.partition([done], now: now)
+        XCTAssertTrue(after.urgent.isEmpty)
+        XCTAssertEqual(after.past.count, 1)
+        // Status texts.
+        XCTAssertEqual(DateLogic.urgentStatus(overdue, now: now, short: false, calendar: cal), "Overdue · was Today 09:00")
+        XCTAssertEqual(DateLogic.urgentStatus(older, now: now, short: false, calendar: cal), "Overdue · was Wed 2 Dec 20:00")
+        XCTAssertEqual(DateLogic.urgentStatus(future, now: now, short: true, calendar: cal), "Wed 9 Dec")
+        XCTAssertEqual(DateLogic.urgentStatus(noDate, now: now, short: false, calendar: cal), "No date")
+    }
+
+    func testUrgentRemindEvery30MinutesNext8() {
+        let now = d(2026, 12, 4, 9, 42)
+        func urgent(_ start: Date, _ reminder: ReminderOption = .none, location: String = "") -> ReminderInput {
+            ReminderInput(id: UUID(), title: "Pay", start: start, urgent: true, reminder: reminder, repeatCount: 1, location: location)
+        }
+        // Started at 09:00: asks at 10:00, 10:30 ... 13:30 (8 times), even with Reminder None.
+        let e = urgent(d(2026, 12, 4, 9), location: "Online")
+        let plan = Reminders.plan([e], now: now)
+        XCTAssertEqual(plan.count, 8)
+        XCTAssertEqual(plan.first?.fireDate, d(2026, 12, 4, 10))
+        XCTAssertEqual(plan.last?.fireDate, d(2026, 12, 4, 13, 30))
+        XCTAssertEqual(plan.first?.body, "Overdue · 09:00 · Online")
+        // Not started yet: the first ask is the start time itself; the ordinary reminder stays as well.
+        let later = urgent(d(2026, 12, 4, 12), .oneHour)
+        let times = Reminders.plan([later], now: now).map(\.fireDate)
+        XCTAssertEqual(times.first, d(2026, 12, 4, 11))
+        XCTAssertEqual(times.count, 9)
+        XCTAssertEqual(times[1], d(2026, 12, 4, 12))
+        // An ordinary ring at the start time is not doubled.
+        let same = ReminderInput(id: UUID(), title: "Pay", start: d(2026, 12, 4, 12), urgent: true,
+                                 reminder: .tenMinutes, repeatCount: 3, location: "")   // rings 11:50, 11:55, 12:00
+        XCTAssertEqual(Reminders.plan([same], now: now).filter { $0.fireDate == d(2026, 12, 4, 12) }.count, 1)
+        // No date or done: nothing. Ask-agains count against the 64 limit.
+        var noDate = urgent(Date(timeIntervalSince1970: 0)); noDate.hasDate = false; noDate.hasTime = false
+        var done = e; done.doneAt = now
+        XCTAssertTrue(Reminders.plan([noDate, done], now: now).isEmpty)
+        let many = (0..<10).map { _ in urgent(d(2026, 12, 4, 9)) }
+        XCTAssertEqual(Reminders.plan(many, now: now).count, 64)
     }
 
     func testNoDateAndDoneEventsNeverRemind() {

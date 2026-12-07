@@ -155,6 +155,78 @@ struct EventListCard: View {
     }
 }
 
+/// Pinned red card for Urgent events (designs 01, 17). One event: one card with its full status.
+/// Several: one card with a row per event (three rows high, then it scrolls inside the card).
+struct UrgentCard: View {
+    let events: [Event]
+    let now: Date
+    let onOpen: (Event) -> Void
+    let onDone: (Event) -> Void
+
+    private let rowHeight: CGFloat = 49
+
+    var body: some View {
+        Group {
+            if events.count == 1, let e = events.first { single(e) } else { several }
+        }
+        .foregroundStyle(.white)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Tokens.Color.urgent)
+                .shadow(color: Tokens.Color.urgentShadow, radius: 10, x: 0, y: 8)
+        }
+        .padding(.horizontal, Tokens.Spacing.pageMargin)
+    }
+
+    private func single(_ e: Event) -> some View {
+        HStack(spacing: 12) {
+            IconImage(name: "urgent", size: 22, tint: .white)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("URGENT").font(.system(size: 11, weight: .heavy)).tracking(0.8).opacity(0.9)
+                Text(e.title).font(.system(size: 17, weight: .heavy)).lineLimit(1)
+                Text(DateLogic.urgentStatus(e, now: now, short: false))
+                    .font(.system(size: 12)).opacity(0.9).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DoneCircle(kind: .done, size: 36, color: .white, glyph: .white) { onDone(e) }
+        }
+        .padding(.top, 12).padding(.bottom, 12).padding(.leading, 16).padding(.trailing, 14)
+        .contentShape(Rectangle())
+        .onTapGesture { onOpen(e) }
+    }
+
+    private var several: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                IconImage(name: "urgent", size: 18, tint: .white)
+                Text("URGENT · \(events.count)").font(.system(size: 12, weight: .heavy)).tracking(0.8)
+            }
+            .padding(.bottom, 6)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(events, id: \.uid) { e in
+                        VStack(spacing: 0) {
+                            Rectangle().fill(Color.white.opacity(0.3)).frame(height: 1)
+                            HStack(spacing: 10) {
+                                Text(e.title).font(.system(size: 16, weight: .heavy)).lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(DateLogic.urgentStatus(e, now: now, short: true))
+                                    .font(.system(size: 12)).opacity(0.9).lineLimit(1).fixedSize()
+                                DoneCircle(kind: .done, size: 30, color: .white, glyph: .white) { onDone(e) }
+                            }
+                            .frame(height: rowHeight - 1)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { onOpen(e) }
+                    }
+                }
+            }
+            .frame(height: rowHeight * CGFloat(min(events.count, 3)))
+        }
+        .padding(.top, 12).padding(.horizontal, 16).padding(.bottom, 4)
+    }
+}
+
 /// Anytime: two-column tiles with a tag-coloured top edge (design 01).
 struct AnytimeGrid: View {
     let events: [Event]

@@ -6,6 +6,7 @@ protocol Schedulable {
     var hasTime: Bool { get }
     var createdAt: Date { get }
     var doneAt: Date? { get }
+    var urgent: Bool { get }
 }
 
 extension Schedulable {
@@ -69,31 +70,49 @@ enum DateLogic {
         return cal.date(bySettingHour: hour, minute: 0, second: 0, of: cal.startOfDay(for: day)) ?? nextHour
     }
 
-    // MARK: Upcoming / past (home, 2.1.1)
+    // MARK: Urgent / upcoming / past (home)
 
-    /// Home timed list: not done, has a date and time, and the start is later than now.
+    /// 2.4: an Urgent event that is not done sits in the pinned red card, whatever its date.
+    static func isUrgentActive<E: Schedulable>(_ e: E) -> Bool { e.urgent && e.doneAt == nil }
+
+    /// Home timed list: not done, not urgent, has a date and time, and the start is later than now.
     static func isUpcoming<E: Schedulable>(_ e: E, now: Date) -> Bool {
-        e.doneAt == nil && e.isTimed && e.start > now
+        !e.urgent && e.doneAt == nil && e.isTimed && e.start > now
     }
 
-    /// Past: pressed Done, or a timed event whose start time has come.
+    /// Past: pressed Done, or a timed (non-urgent) event whose start time has come.
+    /// An Urgent event only enters Past through Done.
     static func isPast<E: Schedulable>(_ e: E, now: Date) -> Bool {
-        e.doneAt != nil || (e.isTimed && e.start <= now)
+        e.doneAt != nil || (!e.urgent && e.isTimed && e.start <= now)
     }
 
     /// When an event entered Past: its Done time, else its start time.
     static func pastSince<E: Schedulable>(_ e: E) -> Date { e.doneAt ?? e.start }
 
-    /// Three homes for an event: upcoming timed events (earliest first), Anytime (not done, No date;
-    /// oldest created first) and Past (newest arrival first). Ties are ordered by creation time.
-    static func partition<E: Schedulable>(_ events: [E], now: Date) -> (upcoming: [E], past: [E], anytime: [E]) {
+    /// Four homes for an event: pinned Urgent, upcoming timed events (earliest first), Anytime
+    /// (not done, No date; oldest created first) and Past (newest arrival first). Ties are ordered by creation time.
+    /// Urgent order: overdue (earliest start first), then future (earliest first), then No date (oldest created first).
+    static func partition<E: Schedulable>(_ events: [E], now: Date)
+        -> (urgent: [E], upcoming: [E], past: [E], anytime: [E]) {
+        let urgent = events.filter { isUrgentActive($0) }.sorted { urgentBefore($0, $1, now: now) }
         let upcoming = events.filter { isUpcoming($0, now: now) }
             .sorted { $0.start != $1.start ? $0.start < $1.start : $0.createdAt < $1.createdAt }
         let past = events.filter { isPast($0, now: now) }
             .sorted { pastSince($0) != pastSince($1) ? pastSince($0) > pastSince($1) : $0.createdAt < $1.createdAt }
-        let anytime = events.filter { !isUpcoming($0, now: now) && !isPast($0, now: now) }
+        let anytime = events.filter { !isUrgentActive($0) && !isUpcoming($0, now: now) && !isPast($0, now: now) }
             .sorted { $0.createdAt < $1.createdAt }
-        return (upcoming, past, anytime)
+        return (urgent, upcoming, past, anytime)
+    }
+
+    private static func urgentRank<E: Schedulable>(_ e: E, now: Date) -> Int {
+        !e.isTimed ? 2 : (e.start <= now ? 0 : 1)
+    }
+
+    private static func urgentBefore<E: Schedulable>(_ a: E, _ b: E, now: Date) -> Bool {
+        let ra = urgentRank(a, now: now), rb = urgentRank(b, now: now)
+        if ra != rb { return ra < rb }
+        if ra != 2, a.start != b.start { return a.start < b.start }
+        return a.createdAt < b.createdAt
     }
 
     /// The events that share the first start time (to the minute), and the rest.
@@ -136,5 +155,38 @@ enum DateLogic {
     /// otherwise the start day.
     static func pastText<E: Schedulable>(_ e: E, now: Date, calendar cal: Calendar = calendar) -> String {
         agoText(e.doneAt ?? e.start, now: now, calendar: cal)
+    }
+
+    // MARK: Urgent card texts (2.4)
+
+    /// `Wed 9 Dec`, with the year when it is not this year (`Wed 9 Dec 2027`).
+    private static func dayWord(_ date: Date, now: Date, calendar cal: Calendar) -> String {
+        var s = Fmt.shortDate.string(from: date)
+        if cal.component(.year, from: date) != cal.component(.year, from: now) {
+            s += " \(cal.component(.year, from: date))"
+        }
+        return s
+    }
+
+    /// Status line on the red card. One Urgent event: `Overdue · was Today 09:00`, `Today 21:00 · in 2 h`,
+    /// `Tomorrow 09:00`, `Wed 9 Dec 09:00`, `No date`. With several (`short`): `Overdue`, `Today 21:00`,
+    /// `Tomorrow`, `Wed 9 Dec`, `No date`.
+    static func urgentStatus<E: Schedulable>(_ e: E, now: Date, short: Bool, calendar cal: Calendar = calendar) -> String {
+        guard e.isTimed else { return "No date" }
+        let time = Fmt.time.string(from: e.start)
+        if e.start <= now {
+            if short { return "Overdue" }
+            let back = dayDifference(from: e.start, to: now, calendar: cal)
+            let word = back <= 0 ? "Today" : back == 1 ? "Yesterday" : dayWord(e.start, now: now, calendar: cal)
+            return "Overdue · was \(word) \(time)"
+        }
+        let ahead = dayDifference(from: now, to: e.start, calendar: cal)
+        if ahead <= 0 {
+            let minutes = max(Int((e.start.timeIntervalSince(now) / 60).rounded(.up)), 1)
+            return short ? "Today \(time)" : "Today \(time) · \(Fmt.until(minutes))"
+        }
+        if ahead == 1 { return short ? "Tomorrow" : "Tomorrow \(time)" }
+        let word = dayWord(e.start, now: now, calendar: cal)
+        return short ? word : "\(word) \(time)"
     }
 }

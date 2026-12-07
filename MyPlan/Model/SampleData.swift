@@ -24,9 +24,11 @@ enum SampleData {
         let notes: String
         let reminder: ReminderOption
         var hasDate = true
+        var urgent = false
     }
 
     private static let rows: [Row] = [
+        Row(title: "Pay IRAS Bill", start: "2026-12-04T09:00", tags: ["Work"], location: "Online", notes: "Due this week", reminder: .oneHour, urgent: true),
         Row(title: "Team Sync", start: "2026-12-04T09:00", tags: ["Work"], location: "Meeting Room 3A", notes: "", reminder: .thirtyMinutes),
         Row(title: "Lunch with Client", start: "2026-12-04T12:00", tags: ["Dining"], location: "Din Tai Fung, Taikoo Li", notes: "Table booked for two. Ask for the quiet corner near the window.", reminder: .thirtyMinutes),
         Row(title: "Dentist Visit", start: "2026-12-04T15:30", tags: ["Health"], location: "Orchard Road", notes: "Bring insurance card and last X-ray report", reminder: .thirtyMinutes),
@@ -50,6 +52,27 @@ enum SampleData {
                              tagId: tag("Important"), location: "Orchard Road",
                              createdAt: Date(timeIntervalSince1970: 2_000_001)))
         try? context.save()
+    }
+
+    /// `-ShowScreen urgent-several` (design 17): two more Urgent events, one without a date.
+    static func addUrgentEvents(to context: ModelContext) {
+        context.insert(Event(title: "Call Plumber", start: Event.noDateStart, hasDate: false, reminder: .none,
+                             createdAt: Date(timeIntervalSince1970: 4_000_000), urgent: true))
+        context.insert(Event(title: "Submit Visa Form", start: date("2026-12-09T09:00"), reminder: .oneHour,
+                             createdAt: Date(timeIntervalSince1970: 4_000_001), urgent: true))
+        try? context.save()
+    }
+
+    /// `-ShowScreen new-urgent` (design 18): the New Event form filled in with an Urgent event.
+    static func newUrgentDraft(in context: ModelContext) -> EventDraft {
+        let tags = (try? context.fetch(FetchDescriptor<Tag>())) ?? []
+        var d = EventDraft(start: date("2026-12-04T09:00"))
+        d.title = "Pay IRAS Bill"
+        d.tagId = tags.first { $0.name == "Work" }?.uid
+        d.location = "Online"
+        d.notes = "Due this week"
+        d.urgent = true
+        return d
     }
 
     /// `-ShowScreen month-busy`: seven events on the selected day, so the month list has to scroll.
@@ -80,7 +103,7 @@ enum SampleData {
             let id = r.tags.first.flatMap { name in tags.first { $0.name == name }?.uid }
             context.insert(Event(title: r.title, start: date(r.start), hasDate: r.hasDate,
                                  reminder: r.reminder, tagId: id, location: r.location, notes: r.notes,
-                                 createdAt: Date(timeIntervalSince1970: 1_000_000 + Double(i))))
+                                 createdAt: Date(timeIntervalSince1970: 1_000_000 + Double(i)), urgent: r.urgent))
         }
         try? context.save()
     }

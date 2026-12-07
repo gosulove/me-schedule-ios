@@ -283,6 +283,26 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(try allEvents().count, 2)       // nothing deleted
     }
 
+    func testUrgentDoneThenUndoKeepsUrgentAndStart() throws {
+        var d = draft("Pay Bill")
+        d.start = now.addingTimeInterval(-7200)       // start time already passed
+        d.urgent = true
+        let e = EventService.create(d, in: context)
+        XCTAssertTrue(e.urgent)
+        XCTAssertEqual(DateLogic.partition([e], now: now).urgent.count, 1)   // not in Past by itself
+        DoneService.markDone(e, now: now, in: context)
+        XCTAssertEqual(DateLogic.partition([e], now: now).past.count, 1)
+        // Undo: still Urgent, same start time, back in the pinned card.
+        DoneService.undo(e, now: now.addingTimeInterval(60), in: context)
+        XCTAssertNil(e.doneAt)
+        XCTAssertTrue(e.urgent)
+        XCTAssertTrue(e.hasDate)
+        XCTAssertEqual(e.start, d.start)
+        XCTAssertEqual(DateLogic.partition([e], now: now).urgent.count, 1)
+        // Existing events are not urgent by default.
+        XCTAssertFalse(EventService.create(draft("Plain"), in: context).urgent)
+    }
+
     func testDoneAndUndoOfNoDateEvent() throws {
         var d = draft("Passport")
         d.hasDate = false

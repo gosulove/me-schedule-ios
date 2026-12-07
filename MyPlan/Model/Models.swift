@@ -59,6 +59,8 @@ final class Event {
     var hasTime: Bool = true
     /// 2.2: when Done was pressed; nil = not done. New optional column; existing rows are not done.
     var doneAt: Date?
+    /// 2.4: pinned on Home until Done; never moves to Past by itself. New column; existing rows are not urgent.
+    var urgent: Bool = false
     /// 2.1.2: creation time, used for the order of same-time and Anytime cards. Old rows keep the epoch.
     var createdAt: Date = Date(timeIntervalSince1970: 0)
     /// Legacy (2.0): the end time is no longer used. Kept only so existing stores open unchanged.
@@ -89,7 +91,8 @@ final class Event {
 
     init(title: String, start: Date, hasDate: Bool = true,
          reminder: ReminderOption = .oneHour, repeatCount: Int = 1,
-         tagId: UUID? = nil, location: String = "", notes: String = "", createdAt: Date = Date()) {
+         tagId: UUID? = nil, location: String = "", notes: String = "", createdAt: Date = Date(),
+         urgent: Bool = false) {
         self.uid = UUID()
         self.title = title
         let storedStart = hasDate ? start : Event.noDateStart
@@ -97,6 +100,7 @@ final class Event {
         self.hasDate = hasDate
         self.hasTime = hasDate
         self.createdAt = createdAt
+        self.urgent = urgent
         self.end = storedStart
         self.allDay = false
         self.reminderRaw = reminder.rawValue

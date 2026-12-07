@@ -6,6 +6,8 @@ struct HomeView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
     @State private var confirm: DoneTarget?
+    /// True while the list is scrolled under the pinned top area (shows the soft shadow below it).
+    @State private var scrolled = false
     @Query(sort: \Event.start) private var events: [Event]
     @Query(sort: \Tag.sortOrder) private var tags: [Tag]
 
@@ -23,9 +25,26 @@ struct HomeView: View {
         // Re-evaluated every few seconds so cards move to Past and texts count down on their own.
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             let now = AppClock.fixedNow ?? timeline.date
+            let parts = DateLogic.partition(events, now: now)
             VStack(spacing: 0) {
-                header(now: now)
-                content(now: now)
+                // Title, date, buttons and the Urgent card stay put; everything else scrolls below them.
+                VStack(spacing: 0) {
+                    header(now: now, bottom: parts.urgent.isEmpty ? 14 : 12)
+                    if !parts.urgent.isEmpty {
+                        UrgentCard(events: parts.urgent, now: now,
+                                   onOpen: { app.openEdit($0) },
+                                   onDone: { confirm = DoneTarget(event: $0, kind: .done) })
+                    }
+                }
+                .background {
+                    Tokens.Color.background
+                        .ignoresSafeArea(edges: .top)
+                        .shadow(color: Color(.sRGB, red: 40 / 255, green: 35 / 255, blue: 70 / 255,
+                                             opacity: scrolled ? 0.12 : 0),
+                                radius: 7, x: 0, y: 8)
+                }
+                .zIndex(1)
+                content(parts: parts, now: now)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Tokens.Color.background.ignoresSafeArea())
@@ -44,7 +63,7 @@ struct HomeView: View {
         }
     }
 
-    private func header(now: Date) -> some View {
+    private func header(now: Date, bottom: CGFloat) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("My Plan")
@@ -68,12 +87,11 @@ struct HomeView: View {
         }
         .padding(.horizontal, Tokens.Spacing.pageMargin)
         .padding(.top, 8)
-        .padding(.bottom, 14)
+        .padding(.bottom, bottom)
     }
 
     @ViewBuilder
-    private func content(now: Date) -> some View {
-        let parts = DateLogic.partition(events, now: now)
+    private func content(parts: (urgent: [Event], upcoming: [Event], past: [Event], anytime: [Event]), now: Date) -> some View {
         let next = DateLogic.nextGroup(upcoming: parts.upcoming)
 
         ScrollView {
@@ -138,9 +156,21 @@ struct HomeView: View {
                     .padding(.top, 8)
                 }
             }
-            .padding(.top, 2)
+            .padding(.top, parts.urgent.isEmpty ? 2 : 12)
             .padding(.bottom, 24)
+            .background(alignment: .top) {
+                GeometryReader { g in
+                    Color.clear.preference(key: HomeScrollOffsetKey.self, value: g.frame(in: .named("homeScroll")).minY)
+                }
+            }
         }
-        .scrollClipDisabled()
+        // The scroll view clips at its top edge, so rows never draw over the pinned area above.
+        .coordinateSpace(name: "homeScroll")
+        .onPreferenceChange(HomeScrollOffsetKey.self) { scrolled = $0 < -1 }
     }
+}
+
+private struct HomeScrollOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

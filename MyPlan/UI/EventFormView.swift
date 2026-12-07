@@ -207,7 +207,7 @@ struct EventFormView: View {
                 .disabled(!timed)
             }
             .opacity(timed ? 1 : 0.35)
-            row(icon: "repeat", title: "Repeat", divider: false) {
+            row(icon: "repeat", title: "Repeat") {
                 Menu {
                     Picker("Repeat", selection: $draft.repeatCount) {
                         ForEach(1...Reminders.maxRepeat, id: \.self) { Text(Fmt.repeatLabel($0)).tag($0) }
@@ -216,12 +216,32 @@ struct EventFormView: View {
                 .disabled(!timed || draft.reminder == .none)
             }
             .opacity(timed && draft.reminder != .none ? 1 : 0.35)
+            urgentRow
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
         .cardStyle()
         .overlay(alignment: .topLeading) { pickerLayer }
         .zIndex(1)
+    }
+
+    /// 2.4: red Urgent switch under Repeat. Not affected by No date.
+    private var urgentRow: some View {
+        HStack(spacing: 18) {
+            ZStack { IconImage(name: "urgent", size: 22, tint: Tokens.Color.urgent) }.frame(width: 24, height: 24)
+            HStack {
+                Text("Urgent").font(.system(size: 17, weight: .bold)).foregroundStyle(Tokens.Color.urgent)
+                Spacer(minLength: 8)
+                Toggle("Urgent", isOn: $draft.urgent)
+                    .labelsHidden()
+                    .tint(Tokens.Color.urgent)
+            }
+            .padding(.trailing, 16)
+            .frame(maxHeight: .infinity)
+        }
+        .padding(.leading, 20)
+        .frame(height: rowHeight)
+        .accessibilityElement(children: .combine)
     }
 
     /// Dismiss layer plus the floating date / time panel (designs 11, 12).

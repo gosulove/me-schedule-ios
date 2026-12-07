@@ -112,53 +112,59 @@ struct TagEditorView: View {
     }
 
     private var colourCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Colour").font(.system(size: 17)).padding(.horizontal, 8)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Colour").font(.system(size: 17)).padding(.horizontal, 12)
+            // 8 columns x 2 rows (16 colours); the selected colour has a black ring.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 8), spacing: 4) {
                 ForEach(Tokens.tagPalette, id: \.self) { value in
                     let hex = Seed.hexString(value)
                     let selected = hex.lowercased() == colourHex.lowercased()
                     Button { colourHex = hex } label: {
                         ZStack {
-                            if selected { Circle().fill(Tokens.Color.textPrimary).frame(width: 54, height: 54) }
-                            Circle().fill(Color.white).frame(width: 48, height: 48)
-                            Circle().fill(Color(hex: value)).frame(width: 42, height: 42)
+                            if selected { Circle().fill(Tokens.Color.textPrimary).frame(width: 44, height: 44) }
+                            if selected { Circle().fill(Color.white).frame(width: 40, height: 40) }
+                            Circle().fill(Color(hex: value)).frame(width: 38, height: 38)
                         }
-                        .frame(width: 54, height: 54)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(hex)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 7)
         .padding(.top, 14)
-        .padding(.bottom, 18)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         .cardStyle()
     }
 
     private var iconCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Icon").font(.system(size: 17)).padding(.horizontal, 12)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
+            // 8 columns x 5 rows (40 icons).
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 8), spacing: 8) {
                 ForEach(Tokens.tagIconChoices, id: \.self) { name in
                     let selected = name == icon
                     Button { icon = name } label: {
                         ZStack {
-                            Circle().fill(selected ? tint : Tokens.Color.fieldFill)
-                            IconImage(name: name, size: 24, tint: selected ? .white : Tokens.Color.textPrimary)
+                            Circle().fill(selected ? tint : Tokens.Color.fieldFill).frame(width: 42, height: 42)
+                            IconImage(name: name, size: 20, tint: selected ? .white : Tokens.Color.textPrimary)
                         }
-                        .frame(width: 52, height: 52)
+                        .frame(maxWidth: .infinity, minHeight: 42)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(name)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 7)
         .padding(.top, 14)
-        .padding(.bottom, 18)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity)
         .cardStyle()
     }

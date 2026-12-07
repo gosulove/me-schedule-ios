@@ -115,7 +115,10 @@ struct RootView: View {
         .onChange(of: app.homeRequest) { _, _ in path = [] }
         .task {
             // Tapping a notification: close open pages and show Home.
-            NotificationDelegate.shared.onOpen = { app.goHome() }
+            NotificationDelegate.shared.onOpen = {
+                app.goHome()
+                NotificationScheduler.sync(context)   // tapping a notification tops up the Urgent reminders
+            }
             NotificationScheduler.sync(context)
             #if DEBUG
             showDebugScreen()
@@ -124,7 +127,7 @@ struct RootView: View {
     }
 
     #if DEBUG
-    /// Debug builds only: `-ShowScreen month|month-busy|month-empty|past|new|pick-date|pick-time|same-time|anytime-form|done-confirm|undo-confirm|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
+    /// Debug builds only: `-ShowScreen month|month-busy|month-empty|urgent-several|new-urgent|past|new|pick-date|pick-time|same-time|anytime-form|done-confirm|undo-confirm|edit|delete|settings|tag` opens that screen on launch (CI screenshots).
     private func showDebugScreen() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-ShowScreen"), i + 1 < args.count else { return }
@@ -145,6 +148,8 @@ struct RootView: View {
             }
             path = [.past]
         case "same-time": SampleData.addSameTimeEvents(to: context)
+        case "urgent-several": SampleData.addUrgentEvents(to: context)
+        case "new-urgent": app.editor = EditorTarget(event: nil, draft: SampleData.newUrgentDraft(in: context))
         case "anytime-form": if let anytime { app.openEdit(anytime) }
         case "settings", "tag": path = [.settings]
         case "new", "pick-date", "pick-time": app.openNew()
