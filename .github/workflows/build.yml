@@ -116,7 +116,12 @@ jobs:
           set -o pipefail
           xcodebuild archive -project MyPlan.xcodeproj -scheme MyPlan \
             -destination "generic/platform=iOS" -archivePath build/MyPlan.xcarchive \
-            "${AUTH[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" 2>&1 | tail -n 40
+            "${AUTH[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" 2>&1 | tee archive.log | tail -n 40
           xcodebuild -exportArchive -archivePath build/MyPlan.xcarchive \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" "${AUTH[@]}" 2>&1 | tail -n 40
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" "${AUTH[@]}" 2>&1 | tee archive.log | tail -n 40
           echo "::notice title=TestFlight::Uploaded build ${{ github.run_number }}"
+
+      - name: Show archive errors
+        if: failure() && github.event_name == 'workflow_dispatch'
+        run: |
+          grep -E "error:|warning: .*(sign|profile)|\*\* (ARCHIVE|EXPORT) FAILED|requires|No (profile|account)" archive.log 2>/dev/null | sort -u | head -15 | while IFS= read -r l; do echo "::error::${l:0:400}"; done
